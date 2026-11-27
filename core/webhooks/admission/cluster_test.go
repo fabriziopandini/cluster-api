@@ -1387,6 +1387,10 @@ func TestClusterValidation(t *testing.T) {
 		expectErr    bool
 		expectErrStr string
 	}{
+		// TESTMAP SPEC-1: accept a name with -, _ and . characters
+		//   Moved to TestClusterWebhookSpec (cluster_spec_test.go).
+		// TESTMAP SPEC-3: accept adding infrastructureRef
+		//   Moved to TestClusterWebhookSpec (cluster_spec_test.go).
 		{
 			name:      "should succeed when namespaces match",
 			expectErr: false,
@@ -1397,6 +1401,8 @@ func TestClusterValidation(t *testing.T) {
 					builder.ControlPlane("fooNamespace", "cp1").Build()).
 				Build(),
 		},
+		// TESTMAP TOPO-1: reject a topology if the ClusterTopology feature gate is disabled
+		//   Moved to TestClusterWebhookTopology (cluster_topology_test.go).
 		{
 			name:         "fails if topology is set but feature flag is disabled",
 			expectErr:    true,
@@ -1413,6 +1419,8 @@ func TestClusterValidation(t *testing.T) {
 				}).
 				Build(),
 		},
+		// TESTMAP SPEC-2: reject a Cluster without controlPlaneRef, infrastructureRef and topology
+		//   Moved to TestClusterWebhookSpec (cluster_spec_test.go).
 		{
 			name:         "fails if none of spec.controlPlaneRef, spec.infrastructureRef or spec.topology is set",
 			expectErr:    true,
@@ -1420,6 +1428,8 @@ func TestClusterValidation(t *testing.T) {
 			in: builder.Cluster("fooNamespace", "cluster1").
 				Build(),
 		},
+		// TESTMAP SPEC-1: accept a name with -, _ and . characters
+		//   Moved to TestClusterWebhookSpec (cluster_spec_test.go).
 		{
 			name:      "pass with undefined CIDR ranges",
 			expectErr: false,
@@ -1436,6 +1446,8 @@ func TestClusterValidation(t *testing.T) {
 				}).
 				Build(),
 		},
+		// TESTMAP SPEC-1: accept a name with -, _ and . characters
+		//   Moved to TestClusterWebhookSpec (cluster_spec_test.go).
 		{
 			name:      "pass with nil CIDR ranges",
 			expectErr: false,
@@ -1452,6 +1464,8 @@ func TestClusterValidation(t *testing.T) {
 				}).
 				Build(),
 		},
+		// TESTMAP SPEC-5: accept valid IPv4, IPv6 and dual-stack CIDR blocks
+		//   Moved to TestClusterWebhookSpec (cluster_spec_test.go).
 		{
 			name:      "pass with valid IPv4 CIDR ranges",
 			expectErr: false,
@@ -1468,6 +1482,8 @@ func TestClusterValidation(t *testing.T) {
 				}).
 				Build(),
 		},
+		// TESTMAP SPEC-5: accept valid IPv4, IPv6 and dual-stack CIDR blocks
+		//   Moved to TestClusterWebhookSpec (cluster_spec_test.go).
 		{
 			name:      "pass with valid IPv6 CIDR ranges",
 			expectErr: false,
@@ -1484,6 +1500,8 @@ func TestClusterValidation(t *testing.T) {
 				}).
 				Build(),
 		},
+		// TESTMAP SPEC-5: accept valid IPv4, IPv6 and dual-stack CIDR blocks
+		//   Moved to TestClusterWebhookSpec (cluster_spec_test.go).
 		{
 			name:      "pass with valid dualstack CIDR ranges",
 			expectErr: false,
@@ -1500,6 +1518,8 @@ func TestClusterValidation(t *testing.T) {
 				}).
 				Build(),
 		},
+		// TESTMAP SPEC-5: accept valid IPv4, IPv6 and dual-stack CIDR blocks
+		//   Moved to TestClusterWebhookSpec (cluster_spec_test.go).
 		{
 			name:      "pass if multiple CIDR ranges of IPv4 are passed",
 			expectErr: false,
@@ -1513,6 +1533,8 @@ func TestClusterValidation(t *testing.T) {
 				}).
 				Build(),
 		},
+		// TESTMAP SPEC-5: accept valid IPv4, IPv6 and dual-stack CIDR blocks
+		//   Moved to TestClusterWebhookSpec (cluster_spec_test.go).
 		{
 			name:      "pass if multiple CIDR ranges of IPv6 are passed",
 			expectErr: false,
@@ -1526,6 +1548,8 @@ func TestClusterValidation(t *testing.T) {
 				}).
 				Build(),
 		},
+		// TESTMAP SPEC-5: accept valid IPv4, IPv6 and dual-stack CIDR blocks
+		//   Moved to TestClusterWebhookSpec (cluster_spec_test.go).
 		{
 			name:      "pass if too many cidr ranges are specified in the clusterNetwork pods field",
 			expectErr: false,
@@ -1539,6 +1563,8 @@ func TestClusterValidation(t *testing.T) {
 				}).
 				Build(),
 		},
+		// TESTMAP SPEC-5: reject invalid pod and service CIDR blocks
+		//   Moved to TestClusterWebhookSpec (cluster_spec_test.go).
 		{
 			name:         "fails if service cidr ranges are not valid",
 			expectErr:    true,
@@ -1554,6 +1580,8 @@ func TestClusterValidation(t *testing.T) {
 				}).
 				Build(),
 		},
+		// TESTMAP SPEC-5: reject invalid pod and service CIDR blocks
+		//   Moved to TestClusterWebhookSpec (cluster_spec_test.go).
 		{
 			name:         "fails if pod cidr ranges are not valid",
 			expectErr:    true,
@@ -1569,6 +1597,8 @@ func TestClusterValidation(t *testing.T) {
 				}).
 				Build(),
 		},
+		// TESTMAP SPEC-1: accept a name with -, _ and . characters
+		//   Moved to TestClusterWebhookSpec (cluster_spec_test.go).
 		{
 			name:      "pass with name of under 63 characters",
 			expectErr: false,
@@ -1577,6 +1607,8 @@ func TestClusterValidation(t *testing.T) {
 					builder.ControlPlane("fooNamespace", "cp1").Build()).
 				Build(),
 		},
+		// TESTMAP SPEC-1: accept a name with -, _ and . characters
+		//   Moved to TestClusterWebhookSpec (cluster_spec_test.go).
 		{
 			name: "pass with _, -, . characters in name",
 			in: builder.Cluster("fooNamespace", "thisNameContains.A_Non-Alphanumeric").
@@ -1585,6 +1617,8 @@ func TestClusterValidation(t *testing.T) {
 				Build(),
 			expectErr: false,
 		},
+		// TESTMAP SPEC-1: reject a name longer than 63 characters
+		//   Moved to TestClusterWebhookSpec (cluster_spec_test.go).
 		{
 			name: "fails if cluster name is longer than 63 characters",
 			in: builder.Cluster("fooNamespace", "thisNameIsReallyMuchLongerThanTheMaximumLengthOfSixtyThreeCharacters").
@@ -1594,6 +1628,8 @@ func TestClusterValidation(t *testing.T) {
 			expectErr:    true,
 			expectErrStr: "must be a valid label value must be no more than 63 bytes",
 		},
+		// TESTMAP SPEC-1: reject a name that is not a valid label value
+		//   Moved to TestClusterWebhookSpec (cluster_spec_test.go).
 		{
 			name: "error when name starts with NonAlphanumeric character",
 			in: builder.Cluster("fooNamespace", "-thisNameStartsWithANonAlphanumeric").WithControlPlane(
@@ -1602,6 +1638,8 @@ func TestClusterValidation(t *testing.T) {
 			expectErr:    true,
 			expectErrStr: "must be a valid label value a valid label must be an empty string or consist of alphanumeric characters",
 		},
+		// TESTMAP SPEC-1: reject a name that is not a valid label value
+		//   Moved to TestClusterWebhookSpec (cluster_spec_test.go).
 		{
 			name: "error when name ends with NonAlphanumeric character",
 			in: builder.Cluster("fooNamespace", "thisNameEndsWithANonAlphanumeric.").
@@ -1611,6 +1649,8 @@ func TestClusterValidation(t *testing.T) {
 			expectErr:    true,
 			expectErrStr: "must be a valid label value a valid label must be an empty string or consist of alphanumeric characters",
 		},
+		// TESTMAP SPEC-1: reject a name that is not a valid label value
+		//   Moved to TestClusterWebhookSpec (cluster_spec_test.go).
 		{
 			name: "error when name contains invalid NonAlphanumeric character",
 			in: builder.Cluster("fooNamespace", "thisNameContainsInvalid!@NonAlphanumerics").
@@ -1620,6 +1660,10 @@ func TestClusterValidation(t *testing.T) {
 			expectErr:    true,
 			expectErrStr: "must be a valid label value a valid label must be an empty string or consist of alphanumeric characters",
 		},
+		// TESTMAP SPEC-4: reject removing controlPlaneRef
+		//   Moved to TestClusterWebhookSpec (cluster_spec_test.go).
+		// TESTMAP SPEC-2: reject a Cluster without controlPlaneRef, infrastructureRef and topology
+		//   Moved to TestClusterWebhookSpec (cluster_spec_test.go).
 		{
 			name: "error when controlPlaneRef gets unset",
 			in: builder.Cluster("fooNamespace", "cluster1").
@@ -1631,6 +1675,10 @@ func TestClusterValidation(t *testing.T) {
 			expectErr:    true,
 			expectErrStr: "spec: Forbidden: one of spec.controlPlaneRef, spec.infrastructureRef or spec.topology must be set, spec.controlPlaneRef: Forbidden: cannot be removed",
 		},
+		// TESTMAP SPEC-3: reject removing infrastructureRef
+		//   Moved to TestClusterWebhookSpec (cluster_spec_test.go).
+		// TESTMAP SPEC-2: reject a Cluster without controlPlaneRef, infrastructureRef and topology
+		//   Moved to TestClusterWebhookSpec (cluster_spec_test.go).
 		{
 			name: "error when infrastructureRef gets unset",
 			in: builder.Cluster("fooNamespace", "cluster1").
@@ -1676,6 +1724,8 @@ func TestClusterTopologyValidation(t *testing.T) {
 		expectErr                    bool
 		expectWarning                bool
 	}{
+		// TESTMAP VER-5: reject MachineDeployment and MachinePool versions newer than the topology version or outside the version skew policy
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			// The skew guard must also run on create, not only when spec.topology.version changes.
 			name:      "should reject a Cluster created with a pinned MachineDeployment outside the version skew policy",
@@ -1688,6 +1738,8 @@ func TestClusterTopologyValidation(t *testing.T) {
 					Build()).
 				Build(),
 		},
+		// TESTMAP VER-5: accept MachineDeployment and MachinePool versions up to 3 minor versions older than the topology version
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "should accept a Cluster created with a pinned MachineDeployment within the version skew policy",
 			expectErr: false,
@@ -1699,6 +1751,8 @@ func TestClusterTopologyValidation(t *testing.T) {
 					Build()).
 				Build(),
 		},
+		// TESTMAP CLASS-1: reject an empty classRef.name
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name:      "should return error when topology does not have class",
 			expectErr: true,
@@ -1706,6 +1760,10 @@ func TestClusterTopologyValidation(t *testing.T) {
 				WithTopology(&clusterv1.Topology{}).
 				Build(),
 		},
+		// TESTMAP VER-1: reject a version without the v prefix
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
+		// TESTMAP VER-1: reject a version that is not a strict semantic version
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "should return error when topology does not have valid version",
 			expectErr: true,
@@ -1715,6 +1773,8 @@ func TestClusterTopologyValidation(t *testing.T) {
 					WithVersion("invalid").Build()).
 				Build(),
 		},
+		// TESTMAP VER-1: reject a version without the v prefix
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "should return error when topology does not have valid version",
 			expectErr: true,
@@ -1724,6 +1784,8 @@ func TestClusterTopologyValidation(t *testing.T) {
 					WithVersion("1.17.2").Build()).
 				Build(),
 		},
+		// TESTMAP VER-1: reject a version that is not a strict semantic version
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "should return error when topology does not have valid version",
 			expectErr: true,
@@ -1733,6 +1795,8 @@ func TestClusterTopologyValidation(t *testing.T) {
 					WithVersion("v1").Build()).
 				Build(),
 		},
+		// TESTMAP VER-10: reject decreasing the major version
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "should return error when downgrading topology version - major",
 			expectErr: true,
@@ -1749,6 +1813,8 @@ func TestClusterTopologyValidation(t *testing.T) {
 					Build()).
 				Build(),
 		},
+		// TESTMAP VER-10: reject decreasing the version
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "should return error when downgrading topology version - minor",
 			expectErr: true,
@@ -1765,6 +1831,8 @@ func TestClusterTopologyValidation(t *testing.T) {
 					Build()).
 				Build(),
 		},
+		// TESTMAP VER-10: reject decreasing the patch version
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "should return error when downgrading topology version - patch",
 			expectErr: true,
@@ -1781,6 +1849,7 @@ func TestClusterTopologyValidation(t *testing.T) {
 					Build()).
 				Build(),
 		},
+		// TESTMAP not ported: the error comes only from VER-14 (the old Cluster has no controlPlaneRef, the control plane can't be read), VER-10 ignores pre-releases and build tags; the real VER-10 behaviour is pinned by the VER-10 accept cases
 		{
 			name:      "should return error when downgrading topology version - pre-release",
 			expectErr: true,
@@ -1797,6 +1866,7 @@ func TestClusterTopologyValidation(t *testing.T) {
 					Build()).
 				Build(),
 		},
+		// TESTMAP not ported: the error comes only from VER-14 (the old Cluster has no controlPlaneRef, the control plane can't be read), VER-10 ignores pre-releases and build tags; the real VER-10 behaviour is pinned by the VER-10 accept cases
 		{
 			name:      "should return error when downgrading topology version - build tag",
 			expectErr: true,
@@ -1813,6 +1883,8 @@ func TestClusterTopologyValidation(t *testing.T) {
 					Build()).
 				Build(),
 		},
+		// TESTMAP VER-10: accept changing to a build tag that can't be compared
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "should pass when changing build tag - not sortable",
 			expectErr: false,
@@ -1838,6 +1910,8 @@ func TestClusterTopologyValidation(t *testing.T) {
 					Build(),
 			},
 		},
+		// TESTMAP VER-11: reject increasing the minor version by 2
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "should return error when upgrading +2 minor version",
 			expectErr: true,
@@ -1854,6 +1928,8 @@ func TestClusterTopologyValidation(t *testing.T) {
 					Build()).
 				Build(),
 		},
+		// TESTMAP VER-2: reject topology, MachineDeployment and MachinePool versions not defined in the ClusterClass
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "fails when kubernetes version are defined in CC and version does not match (on create)",
 			expectErr: true,
@@ -1865,6 +1941,8 @@ func TestClusterTopologyValidation(t *testing.T) {
 				Build(),
 			clusterClassVersions: []string{"v1.2.3", "v1.3.1", "v1.4.0"},
 		},
+		// TESTMAP VER-2: reject an upgrade to a version not defined in the ClusterClass
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "fails when kubernetes version are defined in CC and version does not match",
 			expectErr: true,
@@ -1882,6 +1960,8 @@ func TestClusterTopologyValidation(t *testing.T) {
 				Build(),
 			clusterClassVersions: []string{"v1.2.3", "v1.3.1", "v1.4.0"},
 		},
+		// TESTMAP VER-13: reject an upgrade while the AfterClusterUpgrade hook is pending
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "fails when upgrading but the AfterClusterUpgrade is still pending",
 			expectErr: true,
@@ -1904,6 +1984,8 @@ func TestClusterTopologyValidation(t *testing.T) {
 					Build()).
 				Build(),
 		},
+		// TESTMAP VER-11: accept increasing the minor version by 2 if the ClusterClass defines Kubernetes versions
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name: "should allow upgrading >1 minor version when kubernetes version are defined in CC",
 			old: builder.Cluster("fooboo", "cluster1").
@@ -1929,6 +2011,8 @@ func TestClusterTopologyValidation(t *testing.T) {
 					Build(),
 			},
 		},
+		// TESTMAP VER-11: accept increasing the minor version by 2 if the ClusterClass defines Kubernetes versions with build tags
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name: "should allow upgrading >1 minor version when kubernetes version are defined in CC - with build tags",
 			old: builder.Cluster("fooboo", "cluster1").
@@ -1954,6 +2038,8 @@ func TestClusterTopologyValidation(t *testing.T) {
 					Build(),
 			},
 		},
+		// TESTMAP VER-11: accept increasing the minor version by 2 if the ClusterClass defines a generateUpgradePlan extension
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name: "should allow upgrading >1 minor version when generateUpgradePlan extension is defined in CC",
 			old: builder.Cluster("fooboo", "cluster1").
@@ -1979,6 +2065,8 @@ func TestClusterTopologyValidation(t *testing.T) {
 					Build(),
 			},
 		},
+		// TESTMAP CLASS-3: reject MachineDeployment topologies with a class not in the ClusterClass, or with duplicate names
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name:      "should return error when duplicated MachineDeployments names exists in a Topology",
 			expectErr: true,
@@ -1997,6 +2085,8 @@ func TestClusterTopologyValidation(t *testing.T) {
 					Build()).
 				Build(),
 		},
+		// TESTMAP CLASS-4: reject MachinePool topologies with a class not in the ClusterClass, or with duplicate names
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name:      "should return error when duplicated MachinePools names exists in a Topology",
 			expectErr: true,
@@ -2015,6 +2105,8 @@ func TestClusterTopologyValidation(t *testing.T) {
 					Build()).
 				Build(),
 		},
+		// TESTMAP CLASS-3, CLASS-4: accept MachineDeployment and MachinePool topologies with unique names
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name:      "should pass when MachineDeployments names in a Topology are unique",
 			expectErr: false,
@@ -2033,6 +2125,8 @@ func TestClusterTopologyValidation(t *testing.T) {
 					Build()).
 				Build(),
 		},
+		// TESTMAP CLASS-3, CLASS-4: accept MachineDeployment and MachinePool topologies with unique names
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name:      "should pass when MachinePools names in a Topology are unique",
 			expectErr: false,
@@ -2051,6 +2145,10 @@ func TestClusterTopologyValidation(t *testing.T) {
 					Build()).
 				Build(),
 		},
+		// TESTMAP CLASS-3, CLASS-4: accept a MachineDeployment and a MachinePool topology with the same name
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
+		// TESTMAP VER-14: accept an upgrade if the previous upgrade completed
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "should update",
 			expectErr: false,
@@ -2118,6 +2216,8 @@ func TestClusterTopologyValidation(t *testing.T) {
 				}).WithVersion("v1.19.1").Build(),
 			},
 		},
+		// TESTMAP VER-7: reject an upgrade-concurrency annotation < 1
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "should return error when upgrade concurrency annotation value is < 1",
 			expectErr: true,
@@ -2131,6 +2231,8 @@ func TestClusterTopologyValidation(t *testing.T) {
 					Build()).
 				Build(),
 		},
+		// TESTMAP VER-7: reject an upgrade-concurrency annotation that is not an integer
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "should return error when upgrade concurrency annotation value is not numeric",
 			expectErr: true,
@@ -2144,6 +2246,8 @@ func TestClusterTopologyValidation(t *testing.T) {
 					Build()).
 				Build(),
 		},
+		// TESTMAP VER-7: accept an upgrade-concurrency annotation >= 1
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "should pass upgrade concurrency annotation value is >= 1",
 			expectErr: false,
@@ -2157,6 +2261,8 @@ func TestClusterTopologyValidation(t *testing.T) {
 					Build()).
 				Build(),
 		},
+		// TESTMAP VER-14: accept an upgrade if the previous upgrade completed
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "should update if cluster is fully upgraded and up to date",
 			expectErr: false,
@@ -2200,6 +2306,8 @@ func TestClusterTopologyValidation(t *testing.T) {
 				}).WithVersion("v1.19.1").Build(),
 			},
 		},
+		// TESTMAP VER-9: warn and skip the version change rules with the unsafe-update-version annotation
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:          "should skip validation if cluster kcp is not yet provisioned but annotation is set",
 			expectErr:     false,
@@ -2223,6 +2331,8 @@ func TestClusterTopologyValidation(t *testing.T) {
 				builder.ControlPlane("fooboo", "cluster1-cp").WithVersion("v1.18.1").Build(),
 			},
 		},
+		// TESTMAP VER-14: reject an upgrade if the control plane doesn't have the current version yet
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "should block update if cluster kcp is not yet provisioned",
 			expectErr: true,
@@ -2244,6 +2354,8 @@ func TestClusterTopologyValidation(t *testing.T) {
 				builder.ControlPlane("fooboo", "cluster1-cp").WithVersion("v1.18.1").Build(),
 			},
 		},
+		// TESTMAP VER-14: reject an upgrade if a MachineDeployment doesn't have the current version yet
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "should block update if md is not yet upgraded",
 			expectErr: true,
@@ -2276,6 +2388,8 @@ func TestClusterTopologyValidation(t *testing.T) {
 				}).WithVersion("v1.18.1").Build(),
 			},
 		},
+		// TESTMAP VER-14: reject an upgrade if a MachinePool doesn't have the current version yet
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "should block update if mp is not yet upgraded",
 			expectErr: true,
@@ -2373,6 +2487,8 @@ func TestClusterTopologyValidationWithClient(t *testing.T) {
 		wantErr         bool
 		wantWarnings    bool
 	}{
+		// TESTMAP CLASS-2: accept a Cluster using a reconciled ClusterClass
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name: "Accept a cluster with an existing ClusterClass named in cluster.spec.topology.class",
 			cluster: builder.Cluster(metav1.NamespaceDefault, "cluster1").
@@ -2388,6 +2504,8 @@ func TestClusterTopologyValidationWithClient(t *testing.T) {
 			classReconciled: true,
 			wantErr:         false,
 		},
+		// TESTMAP CLASS-2: warn on create if the ClusterClass doesn't exist and skip the rules that need it
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name: "Warning for a cluster with non-existent ClusterClass referenced cluster.spec.topology.class",
 			cluster: builder.Cluster(metav1.NamespaceDefault, "cluster1").
@@ -2404,6 +2522,8 @@ func TestClusterTopologyValidationWithClient(t *testing.T) {
 			wantWarnings: true,
 			wantErr:      false,
 		},
+		// TESTMAP CLASS-2: warn if the ClusterClass variables are not reconciled
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name: "Warning for a cluster with an unreconciled ClusterClass named in cluster.spec.topology.class",
 			cluster: builder.Cluster(metav1.NamespaceDefault, "cluster1").
@@ -2421,6 +2541,8 @@ func TestClusterTopologyValidationWithClient(t *testing.T) {
 			wantWarnings: true,
 			wantErr:      false,
 		},
+		// TESTMAP MHC-3: reject enabling the control plane health check if neither the topology nor the ClusterClass define it
+		//   Moved to TestClusterWebhookHealthCheck (cluster_topology_healthcheck_test.go).
 		{
 			name: "Reject a cluster that has MHC enabled for control plane but is missing MHC definition in cluster topology and clusterclass",
 			cluster: builder.Cluster(metav1.NamespaceDefault, "cluster1").
@@ -2439,6 +2561,8 @@ func TestClusterTopologyValidationWithClient(t *testing.T) {
 			classReconciled: true,
 			wantErr:         true,
 		},
+		// TESTMAP MHC-1: accept a control plane health check if the ClusterClass defines machineInfrastructure
+		//   Moved to TestClusterWebhookHealthCheck (cluster_topology_healthcheck_test.go).
 		{
 			name: "Accept a cluster that has MHC override defined for control plane and does not set unhealthy conditions",
 			cluster: builder.Cluster(metav1.NamespaceDefault, "cluster1").
@@ -2462,6 +2586,8 @@ func TestClusterTopologyValidationWithClient(t *testing.T) {
 			classReconciled: true,
 			wantErr:         false,
 		},
+		// TESTMAP MHC-2, MHC-4: accept valid CEL expressions
+		//   Moved to TestClusterWebhookHealthCheck (cluster_topology_healthcheck_test.go).
 		{
 			name: "Pass a cluster that has MHC override defined for control plane with a valid CEL expression in UnhealthyExpressions",
 			cluster: builder.Cluster(metav1.NamespaceDefault, "cluster1").
@@ -2485,6 +2611,8 @@ func TestClusterTopologyValidationWithClient(t *testing.T) {
 				Build(),
 			classReconciled: true,
 		},
+		// TESTMAP MHC-2: reject invalid control plane health check values
+		//   Moved to TestClusterWebhookHealthCheck (cluster_topology_healthcheck_test.go).
 		{
 			name: "Reject a cluster that has MHC override defined for control plane with an invalid CEL expression in UnhealthyExpressions",
 			cluster: builder.Cluster(metav1.NamespaceDefault, "cluster1").
@@ -2509,6 +2637,8 @@ func TestClusterTopologyValidationWithClient(t *testing.T) {
 			classReconciled: true,
 			wantErr:         true,
 		},
+		// TESTMAP MHC-1: reject a control plane health check if the ClusterClass doesn't define machineInfrastructure
+		//   Moved to TestClusterWebhookHealthCheck (cluster_topology_healthcheck_test.go).
 		{
 			name: "Reject a cluster that MHC override defined for control plane but is set when control plane is missing machineInfrastructure",
 			cluster: builder.Cluster(metav1.NamespaceDefault, "cluster1").
@@ -2540,6 +2670,8 @@ func TestClusterTopologyValidationWithClient(t *testing.T) {
 			classReconciled: true,
 			wantErr:         true,
 		},
+		// TESTMAP MHC-3: accept enabling the control plane health check if the ClusterClass defines it
+		//   Moved to TestClusterWebhookHealthCheck (cluster_topology_healthcheck_test.go).
 		{
 			name: "Accept a cluster that has MHC enabled for control plane with control plane MHC defined in ClusterClass",
 			cluster: builder.Cluster(metav1.NamespaceDefault, "cluster1").
@@ -2576,6 +2708,8 @@ func TestClusterTopologyValidationWithClient(t *testing.T) {
 			classReconciled: true,
 			wantErr:         false,
 		},
+		// TESTMAP MHC-3, MHC-5: accept enabling health checks defined in the topology
+		//   Moved to TestClusterWebhookHealthCheck (cluster_topology_healthcheck_test.go).
 		{
 			name: "Accept a cluster that has MHC enabled for control plane with control plane MHC defined in cluster topology",
 			cluster: builder.Cluster(metav1.NamespaceDefault, "cluster1").
@@ -2609,6 +2743,8 @@ func TestClusterTopologyValidationWithClient(t *testing.T) {
 			classReconciled: true,
 			wantErr:         false,
 		},
+		// TESTMAP MHC-5: reject enabling a MachineDeployment health check if neither the topology nor the MachineDeploymentClass define it
+		//   Moved to TestClusterWebhookHealthCheck (cluster_topology_healthcheck_test.go).
 		{
 			name: "Reject a cluster that has MHC enabled for machine deployment but is missing MHC definition in cluster topology and ClusterClass",
 			cluster: builder.Cluster(metav1.NamespaceDefault, "cluster1").
@@ -2635,6 +2771,8 @@ func TestClusterTopologyValidationWithClient(t *testing.T) {
 			classReconciled: true,
 			wantErr:         true,
 		},
+		// TESTMAP MHC-2, MHC-4: accept valid CEL expressions
+		//   Moved to TestClusterWebhookHealthCheck (cluster_topology_healthcheck_test.go).
 		{
 			name: "Accept a cluster that has MHC override defined for machine deployment and does not set unhealthy conditions",
 			cluster: builder.Cluster(metav1.NamespaceDefault, "cluster1").
@@ -2665,6 +2803,8 @@ func TestClusterTopologyValidationWithClient(t *testing.T) {
 			classReconciled: true,
 			wantErr:         false,
 		},
+		// TESTMAP MHC-2, MHC-4: accept valid CEL expressions
+		//   Moved to TestClusterWebhookHealthCheck (cluster_topology_healthcheck_test.go).
 		{
 			name: "Pass a cluster that has MHC override defined for machine deployment with a valid CEL expression in UnhealthyExpressions",
 			cluster: builder.Cluster(metav1.NamespaceDefault, "cluster1").
@@ -2695,6 +2835,8 @@ func TestClusterTopologyValidationWithClient(t *testing.T) {
 				Build(),
 			classReconciled: true,
 		},
+		// TESTMAP MHC-4: reject a MachineDeployment health check CEL expression that doesn't type check
+		//   Moved to TestClusterWebhookHealthCheck (cluster_topology_healthcheck_test.go).
 		{
 			name: "Reject a cluster that has MHC override defined for machine deployment with an invalid CEL expression in UnhealthyExpressions",
 			cluster: builder.Cluster(metav1.NamespaceDefault, "cluster1").
@@ -2726,6 +2868,8 @@ func TestClusterTopologyValidationWithClient(t *testing.T) {
 			classReconciled: true,
 			wantErr:         true,
 		},
+		// TESTMAP MHC-5: accept enabling a MachineDeployment health check if the MachineDeploymentClass defines it
+		//   Moved to TestClusterWebhookHealthCheck (cluster_topology_healthcheck_test.go).
 		{
 			name: "Accept a cluster that has MHC enabled for machine deployment with machine deployment MHC defined in ClusterClass",
 			cluster: builder.Cluster(metav1.NamespaceDefault, "cluster1").
@@ -2771,6 +2915,8 @@ func TestClusterTopologyValidationWithClient(t *testing.T) {
 			classReconciled: true,
 			wantErr:         false,
 		},
+		// TESTMAP MHC-3, MHC-5: accept enabling health checks defined in the topology
+		//   Moved to TestClusterWebhookHealthCheck (cluster_topology_healthcheck_test.go).
 		{
 			name: "Accept a cluster that has MHC enabled for machine deployment with machine deployment MHC defined in cluster topology",
 			cluster: builder.Cluster(metav1.NamespaceDefault, "cluster1").
@@ -3124,6 +3270,8 @@ func TestClusterTopologyValidationForTopologyClassChange(t *testing.T) {
 		wantErr     bool
 	}{
 		// InfrastructureCluster changes.
+		// TESTMAP CLASS-7: accept changing classRef to a ClusterClass with another name and version of the InfrastructureCluster template
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name: "Accept cluster.topology.class change with a compatible infrastructureCluster Kind ref change",
 			firstClass: builder.ClusterClass(metav1.NamespaceDefault, "class1").
@@ -3138,6 +3286,8 @@ func TestClusterTopologyValidationForTopologyClassChange(t *testing.T) {
 				Build(),
 			wantErr: false,
 		},
+		// TESTMAP CLASS-7: accept changing classRef to a ClusterClass with another name and version of the InfrastructureCluster template
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name: "Accept cluster.topology.class change with a compatible infrastructureCluster APIVersion ref change",
 			firstClass: builder.ClusterClass(metav1.NamespaceDefault, "class1").
@@ -3152,6 +3302,8 @@ func TestClusterTopologyValidationForTopologyClassChange(t *testing.T) {
 				Build(),
 			wantErr: false,
 		},
+		// TESTMAP CLASS-7: reject changing classRef to an incompatible ClusterClass
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name: "Reject cluster.topology.class change with an incompatible infrastructureCluster Kind ref change",
 			firstClass: builder.ClusterClass(metav1.NamespaceDefault, "class1").
@@ -3166,6 +3318,8 @@ func TestClusterTopologyValidationForTopologyClassChange(t *testing.T) {
 				Build(),
 			wantErr: true,
 		},
+		// TESTMAP CLASS-7: reject changing classRef to a ClusterClass with another API group of the InfrastructureCluster template
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name: "Reject cluster.topology.class change with an incompatible infrastructureCluster APIGroup ref change",
 			firstClass: builder.ClusterClass(metav1.NamespaceDefault, "class1").
@@ -3182,6 +3336,8 @@ func TestClusterTopologyValidationForTopologyClassChange(t *testing.T) {
 		},
 
 		// ControlPlane changes.
+		// TESTMAP CLASS-7: accept changing classRef to a ClusterClass with another name and version of the control plane template
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name: "Accept cluster.topology.class change with a compatible controlPlaneTemplate ref change",
 			firstClass: builder.ClusterClass(metav1.NamespaceDefault, "class1").
@@ -3196,6 +3352,8 @@ func TestClusterTopologyValidationForTopologyClassChange(t *testing.T) {
 				Build(),
 			wantErr: false,
 		},
+		// TESTMAP CLASS-7: accept changing classRef to a ClusterClass with another name and version of the control plane template
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name: "Accept cluster.topology.class change with a compatible controlPlaneTemplate ref change",
 			firstClass: builder.ClusterClass(metav1.NamespaceDefault, "class1").
@@ -3210,6 +3368,8 @@ func TestClusterTopologyValidationForTopologyClassChange(t *testing.T) {
 				Build(),
 			wantErr: false,
 		},
+		// TESTMAP CLASS-7: reject changing classRef to an incompatible ClusterClass
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name: "Reject cluster.topology.class change with an incompatible controlPlane Kind ref change",
 			firstClass: builder.ClusterClass(metav1.NamespaceDefault, "class1").
@@ -3224,6 +3384,8 @@ func TestClusterTopologyValidationForTopologyClassChange(t *testing.T) {
 				Build(),
 			wantErr: true,
 		},
+		// TESTMAP CLASS-7: reject changing classRef to a ClusterClass with another API group of the control plane template
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name: "Reject cluster.topology.class change with an incompatible controlPlane APIVersion ref change",
 			firstClass: builder.ClusterClass(metav1.NamespaceDefault, "class1").
@@ -3238,6 +3400,8 @@ func TestClusterTopologyValidationForTopologyClassChange(t *testing.T) {
 				Build(),
 			wantErr: true,
 		},
+		// TESTMAP CLASS-7: accept changing classRef to a ClusterClass with another name and version of the control plane machineInfrastructure template
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name: "Accept cluster.topology.class change with a compatible controlPlane.MachineInfrastructure ref change",
 			firstClass: builder.ClusterClass(metav1.NamespaceDefault, "class1").
@@ -3252,6 +3416,8 @@ func TestClusterTopologyValidationForTopologyClassChange(t *testing.T) {
 				Build(),
 			wantErr: false,
 		},
+		// TESTMAP CLASS-7: accept changing classRef to a ClusterClass with another name and version of the control plane machineInfrastructure template
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name: "Accept cluster.topology.class change with a compatible controlPlane.MachineInfrastructure ref change",
 			firstClass: builder.ClusterClass(metav1.NamespaceDefault, "class1").
@@ -3266,6 +3432,8 @@ func TestClusterTopologyValidationForTopologyClassChange(t *testing.T) {
 				Build(),
 			wantErr: false,
 		},
+		// TESTMAP CLASS-7: reject changing classRef to a ClusterClass with another Kind of the control plane machineInfrastructure template
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name: "Reject cluster.topology.class change with an incompatible controlPlane.MachineInfrastructure Kind ref change",
 			firstClass: builder.ClusterClass(metav1.NamespaceDefault, "class1").
@@ -3280,6 +3448,8 @@ func TestClusterTopologyValidationForTopologyClassChange(t *testing.T) {
 				Build(),
 			wantErr: true,
 		},
+		// TESTMAP CLASS-7: reject changing classRef to a ClusterClass with another API group of the control plane machineInfrastructure template
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name: "Reject cluster.topology.class change with an incompatible controlPlane.MachineInfrastructure APIVersion ref change",
 			firstClass: builder.ClusterClass(metav1.NamespaceDefault, "class1").
@@ -3296,6 +3466,8 @@ func TestClusterTopologyValidationForTopologyClassChange(t *testing.T) {
 		},
 
 		// MachineDeploymentClass & MachinePoolClass changes
+		// TESTMAP CLASS-7: accept changing classRef to a ClusterClass with another name of the MachineDeploymentClass and MachinePoolClass infrastructure templates
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name: "Accept cluster.topology.class change with a compatible MachineDeploymentClass and MachinePoolClass InfrastructureTemplate",
 			firstClass: builder.ClusterClass(metav1.NamespaceDefault, "class1").
@@ -3334,6 +3506,8 @@ func TestClusterTopologyValidationForTopologyClassChange(t *testing.T) {
 				Build(),
 			wantErr: false,
 		},
+		// TESTMAP CLASS-7: accept changing classRef to a ClusterClass with another Kind of the MachineDeploymentClass and MachinePoolClass bootstrap templates
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name: "Accept cluster.topology.class change with an incompatible MachineDeploymentClass and MachinePoolClass BootstrapTemplate",
 			firstClass: builder.ClusterClass(metav1.NamespaceDefault, "class1").
@@ -3372,6 +3546,8 @@ func TestClusterTopologyValidationForTopologyClassChange(t *testing.T) {
 				Build(),
 			wantErr: false,
 		},
+		// TESTMAP CLASS-7: accept changing classRef to a ClusterClass without the MachineDeploymentClass and MachinePoolClass
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name: "Accept cluster.topology.class change with a deleted MachineDeploymentClass and MachinePoolClass",
 			firstClass: builder.ClusterClass(metav1.NamespaceDefault, "class1").
@@ -3418,6 +3594,8 @@ func TestClusterTopologyValidationForTopologyClassChange(t *testing.T) {
 				Build(),
 			wantErr: false,
 		},
+		// TESTMAP CLASS-7: accept changing classRef to a ClusterClass with an additional MachineDeploymentClass and MachinePoolClass
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name: "Accept cluster.topology.class change with an added MachineDeploymentClass and MachinePoolClass",
 			firstClass: builder.ClusterClass(metav1.NamespaceDefault, "class1").
@@ -3464,6 +3642,8 @@ func TestClusterTopologyValidationForTopologyClassChange(t *testing.T) {
 				Build(),
 			wantErr: false,
 		},
+		// TESTMAP CLASS-7: reject changing classRef to a ClusterClass with an incompatible MachineDeploymentClass
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name: "Reject cluster.topology.class change with an incompatible Kind change to MachineDeploymentClass InfrastructureTemplate",
 			firstClass: builder.ClusterClass(metav1.NamespaceDefault, "class1").
@@ -3490,6 +3670,8 @@ func TestClusterTopologyValidationForTopologyClassChange(t *testing.T) {
 				Build(),
 			wantErr: true,
 		},
+		// TESTMAP CLASS-7: reject changing classRef to a ClusterClass with another API group of the MachineDeploymentClass infrastructure template
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name: "Reject cluster.topology.class change with an incompatible APIGroup change to MachineDeploymentClass InfrastructureTemplate",
 			firstClass: builder.ClusterClass(metav1.NamespaceDefault, "class1").
@@ -3518,6 +3700,8 @@ func TestClusterTopologyValidationForTopologyClassChange(t *testing.T) {
 		},
 
 		// MachinePoolClass reject changes
+		// TESTMAP CLASS-7: reject changing classRef to a ClusterClass with another Kind of the MachinePoolClass infrastructure template
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name: "Reject cluster.topology.class change with an incompatible Kind change to MachinePoolClass InfrastructureTemplate",
 			firstClass: builder.ClusterClass(metav1.NamespaceDefault, "class1").
@@ -3544,6 +3728,8 @@ func TestClusterTopologyValidationForTopologyClassChange(t *testing.T) {
 				Build(),
 			wantErr: true,
 		},
+		// TESTMAP CLASS-7: reject changing classRef to a ClusterClass with another API group of the MachinePoolClass infrastructure template
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name: "Reject cluster.topology.class change with an incompatible APIGroup change to MachinePoolClass InfrastructureTemplate",
 			firstClass: builder.ClusterClass(metav1.NamespaceDefault, "class1").
@@ -3572,6 +3758,8 @@ func TestClusterTopologyValidationForTopologyClassChange(t *testing.T) {
 		},
 
 		// Kubernetes Version changes.
+		// TESTMAP VER-2: accept changing classRef to a ClusterClass that defines the version
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name: "Accept cluster.topology.class change with a compatible Kubernetes Version",
 			firstClass: builder.ClusterClass(metav1.NamespaceDefault, "class1").
@@ -3587,6 +3775,8 @@ func TestClusterTopologyValidationForTopologyClassChange(t *testing.T) {
 				Build(),
 			wantErr: false,
 		},
+		// TESTMAP VER-2: reject changing classRef to a ClusterClass that doesn't define the version
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name: "Reject cluster.topology.class change with an incompatible Kubernetes Version",
 			firstClass: builder.ClusterClass(metav1.NamespaceDefault, "class1").
@@ -3659,6 +3849,8 @@ func TestMovingBetweenManagedAndUnmanaged(t *testing.T) {
 		updatedTopology *clusterv1.Topology
 		wantErr         bool
 	}{
+		// TESTMAP CLASS-6: reject setting classRef on an existing Cluster
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name: "Reject cluster moving from Unmanaged to Managed i.e. adding the spec.topology.class field on update",
 			cluster: builder.Cluster(metav1.NamespaceDefault, "cluster1").
@@ -3675,6 +3867,8 @@ func TestMovingBetweenManagedAndUnmanaged(t *testing.T) {
 				Build(),
 			wantErr: true,
 		},
+		// TESTMAP CLASS-6: accept setting classRef on an existing Cluster with the unsafe-update-class-name annotation
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name: "Allow cluster moving from Unmanaged to Managed i.e. adding the spec.topology.class field on update " +
 				"if and only if ClusterTopologyUnsafeUpdateClassNameAnnotation is set",
@@ -3693,6 +3887,8 @@ func TestMovingBetweenManagedAndUnmanaged(t *testing.T) {
 				Build(),
 			wantErr: false,
 		},
+		// TESTMAP SPEC-6: reject removing the topology
+		//   Moved to TestClusterWebhookSpec (cluster_spec_test.go).
 		{
 			name: "Reject cluster moving from Managed to Unmanaged i.e. removing the spec.topology.class field on update",
 			cluster: builder.Cluster(metav1.NamespaceDefault, "cluster1").
@@ -3710,6 +3906,8 @@ func TestMovingBetweenManagedAndUnmanaged(t *testing.T) {
 			updatedTopology: nil,
 			wantErr:         true,
 		},
+		// TESTMAP CLASS-5: reject an update if the ClusterClass doesn't exist
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name: "Reject cluster update if ClusterClass does not exist",
 			cluster: builder.Cluster(metav1.NamespaceDefault, "cluster1").
@@ -3827,12 +4025,16 @@ func TestClusterClassPollingErrors(t *testing.T) {
 		wantErr        bool
 		wantWarnings   bool
 	}{
+		// TESTMAP CLASS-2: accept a Cluster using a reconciled ClusterClass
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name:           "Pass on create if ClusterClass is fully reconciled",
 			cluster:        builder.Cluster(metav1.NamespaceDefault, "cluster1").WithTopology(topology).Build(),
 			clusterClasses: []*clusterv1.ClusterClass{ccFullyReconciled},
 			wantErr:        false,
 		},
+		// TESTMAP CLASS-2: warn if the ClusterClass generation is not observed yet, and use it
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name:           "Pass on create if ClusterClass generation does not match observedGeneration",
 			cluster:        builder.Cluster(metav1.NamespaceDefault, "cluster1").WithTopology(topology).Build(),
@@ -3840,6 +4042,8 @@ func TestClusterClassPollingErrors(t *testing.T) {
 			wantErr:        false,
 			wantWarnings:   true,
 		},
+		// TESTMAP CLASS-2: warn if the ClusterClass variables are not reconciled
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name:           "Pass on create if ClusterClass generation matches observedGeneration but VariablesReconciled=False",
 			cluster:        builder.Cluster(metav1.NamespaceDefault, "cluster1").WithTopology(topology).Build(),
@@ -3847,6 +4051,8 @@ func TestClusterClassPollingErrors(t *testing.T) {
 			wantErr:        false,
 			wantWarnings:   true,
 		},
+		// TESTMAP CLASS-2: warn on create if the ClusterClass doesn't exist and skip the rules that need it
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name:           "Pass on create if ClusterClass is not found",
 			cluster:        builder.Cluster(metav1.NamespaceDefault, "cluster1").WithTopology(notFoundTopology).Build(),
@@ -3854,6 +4060,8 @@ func TestClusterClassPollingErrors(t *testing.T) {
 			wantErr:        false,
 			wantWarnings:   true,
 		},
+		// TESTMAP CLASS-7: accept changing classRef to a compatible ClusterClass
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name:           "Pass on update if oldCluster ClusterClass is fully reconciled",
 			cluster:        builder.Cluster(metav1.NamespaceDefault, "cluster1").WithTopology(secondTopology).Build(),
@@ -3861,6 +4069,8 @@ func TestClusterClassPollingErrors(t *testing.T) {
 			clusterClasses: []*clusterv1.ClusterClass{ccFullyReconciled, secondFullyReconciled},
 			wantErr:        false,
 		},
+		// TESTMAP CLASS-7: accept changing classRef away from a ClusterClass that is not reconciled
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name:           "Pass on update if oldCluster ClusterClass generation does not match observedGeneration",
 			cluster:        builder.Cluster(metav1.NamespaceDefault, "cluster1").WithTopology(secondTopology).Build(),
@@ -3868,6 +4078,8 @@ func TestClusterClassPollingErrors(t *testing.T) {
 			clusterClasses: []*clusterv1.ClusterClass{ccGenerationMismatch, secondFullyReconciled},
 			wantErr:        false,
 		},
+		// TESTMAP CLASS-7: reject changing classRef if the old ClusterClass doesn't exist
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name:           "Fail on update if old Cluster ClusterClass is not found",
 			cluster:        builder.Cluster(metav1.NamespaceDefault, "cluster1").WithTopology(topology).Build(),
@@ -3875,6 +4087,8 @@ func TestClusterClassPollingErrors(t *testing.T) {
 			clusterClasses: []*clusterv1.ClusterClass{ccFullyReconciled},
 			wantErr:        true,
 		},
+		// TESTMAP CLASS-5: reject an update if the ClusterClass doesn't exist
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name:           "Fail on update if new Cluster ClusterClass is not found",
 			cluster:        builder.Cluster(metav1.NamespaceDefault, "cluster1").WithTopology(notFoundTopology).Build(),
@@ -3883,6 +4097,8 @@ func TestClusterClassPollingErrors(t *testing.T) {
 			wantErr:        true,
 			wantWarnings:   true,
 		},
+		// TESTMAP CLASS-2: reject an update if the new ClusterClass can't be read, without a warning
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name:           "Fail on update if new ClusterClass returns connection error",
 			cluster:        builder.Cluster(metav1.NamespaceDefault, "cluster1").WithTopology(secondTopology).Build(),
@@ -3900,6 +4116,8 @@ func TestClusterClassPollingErrors(t *testing.T) {
 			wantErr:      true,
 			wantWarnings: false,
 		},
+		// TESTMAP CLASS-7: reject changing classRef if the old ClusterClass can't be read
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name:           "Fail on update if old ClusterClass returns connection error",
 			cluster:        builder.Cluster(metav1.NamespaceDefault, "cluster1").WithTopology(secondTopology).Build(),
@@ -3987,12 +4205,16 @@ func Test_validateTopologyVersionUpdate(t *testing.T) {
 		expectErrs    []string
 		expectWarning bool
 	}{
+		// TESTMAP VER-14: accept an upgrade if the previous upgrade completed
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:         "should pass an upgrade within the version ceiling",
 			old:          clusterAt("v1.19.1"),
 			new:          clusterAt("v1.20.0"),
 			clusterClass: builder.ClusterClass("fooboo", "foo").Build(),
 		},
+		// TESTMAP VER-11: reject increasing the minor version by 2
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:         "should reject an upgrade beyond the version ceiling",
 			old:          clusterAt("v1.19.1"),
@@ -4000,6 +4222,8 @@ func Test_validateTopologyVersionUpdate(t *testing.T) {
 			clusterClass: builder.ClusterClass("fooboo", "foo").Build(),
 			expectErrs:   []string{"version cannot be increased"},
 		},
+		// TESTMAP VER-11: accept increasing the minor version by 2 if the ClusterClass defines Kubernetes versions
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			// The ceiling is replaced by the versions defined in the ClusterClass.
 			name:         "should skip the version ceiling if the ClusterClass defines Kubernetes versions",
@@ -4007,6 +4231,8 @@ func Test_validateTopologyVersionUpdate(t *testing.T) {
 			new:          clusterAt("v1.21.0"),
 			clusterClass: builder.ClusterClass("fooboo", "foo").WithVersions("v1.19.1", "v1.20.0", "v1.21.0").Build(),
 		},
+		// TESTMAP VER-8: reject an update to a version that is not a strict semantic version
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			// Parsed strictly, like on create.
 			name:         "should reject a version that is not a strict semantic version",
@@ -4015,6 +4241,8 @@ func Test_validateTopologyVersionUpdate(t *testing.T) {
 			clusterClass: builder.ClusterClass("fooboo", "foo").Build(),
 			expectErrs:   []string{"version must be a valid semantic version"},
 		},
+		// TESTMAP VER-9: warn and skip the version change rules with the unsafe-update-version annotation
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:          "should skip validation with a warning if the unsafe annotation is set",
 			old:           clusterAt("v1.19.1"),
@@ -4022,6 +4250,8 @@ func Test_validateTopologyVersionUpdate(t *testing.T) {
 			clusterClass:  builder.ClusterClass("fooboo", "foo").Build(),
 			expectWarning: true,
 		},
+		// TESTMAP VER-12: reject an upgrade beyond the version skew policy of the MachineDeployment and MachinePool versions
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			// The pinned MachineDeployment is not upgraded together with the Cluster.
 			name:         "should reject an upgrade beyond the version skew policy of a pinned MachineDeployment",
@@ -4030,6 +4260,8 @@ func Test_validateTopologyVersionUpdate(t *testing.T) {
 			clusterClass: builder.ClusterClass("fooboo", "foo").Build(),
 			expectErrs:   []string{"spec.topology.version: Invalid value: \"v1.20.0\": version does not conform to the Kubernetes version skew policy: it cannot be more than 3 minor versions newer than the version of MachineDeployment md-0 (v1.16.0)"},
 		},
+		// TESTMAP VER-12: reject an upgrade beyond the version skew policy of the MachineDeployment and MachinePool versions
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			// The old pin is what the MachineDeployment runs while the control plane is upgraded.
 			name:         "should reject an upgrade beyond the version skew policy of a pin changed in the same request",
@@ -4038,12 +4270,16 @@ func Test_validateTopologyVersionUpdate(t *testing.T) {
 			clusterClass: builder.ClusterClass("fooboo", "foo").Build(),
 			expectErrs:   []string{"it cannot be more than 3 minor versions newer than the version of MachineDeployment md-0 (v1.16.0)"},
 		},
+		// TESTMAP VER-12: accept an upgrade to exactly 3 minor versions newer than a MachineDeployment version
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:         "should pass an upgrade within the version skew policy of a pinned MachineDeployment",
 			old:          withMachineDeploymentVersion(clusterAt("v1.19.1"), "v1.17.0"),
 			new:          withMachineDeploymentVersion(clusterAt("v1.20.0"), "v1.17.0"),
 			clusterClass: builder.ClusterClass("fooboo", "foo").Build(),
 		},
+		// TESTMAP VER-16: reject MachineDeployment and MachinePool versions greater than the control plane version
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			// The control plane is upgraded only after the request, so the pin cannot follow the new topology version yet.
 			name:         "should reject a MachineDeployment version above the control plane version when upgrading the topology version",
@@ -4052,6 +4288,8 @@ func Test_validateTopologyVersionUpdate(t *testing.T) {
 			clusterClass: builder.ClusterClass("fooboo", "foo").Build(),
 			expectErrs:   []string{"version cannot be greater than the control plane version"},
 		},
+		// TESTMAP VER-9: warn and skip the MachineDeployment version change rules with the unsafe-update-version annotation
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:          "should skip MachineDeployment version validation with a warning if the unsafe annotation is set",
 			old:           withMachineDeploymentVersion(clusterAt("v1.20.0"), "v1.19.1"),
@@ -4094,6 +4332,8 @@ func Test_validateTopologyControlPlaneVersion(t *testing.T) {
 		old               *clusterv1.Cluster
 		additionalObjects []client.Object
 	}{
+		// TESTMAP VER-14: accept an upgrade if the previous upgrade completed
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "should update if kcp is fully upgraded and up to date",
 			expectErr: false,
@@ -4112,6 +4352,8 @@ func Test_validateTopologyControlPlaneVersion(t *testing.T) {
 				builder.GenericControlPlaneCRD,
 			},
 		},
+		// TESTMAP VER-14: reject an upgrade if the control plane is provisioning
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "should block update if kcp is provisioning",
 			expectErr: true,
@@ -4127,6 +4369,8 @@ func Test_validateTopologyControlPlaneVersion(t *testing.T) {
 					Build(),
 			},
 		},
+		// TESTMAP VER-14: reject an upgrade if the control plane doesn't have the current version yet
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "should block update if kcp is upgrading",
 			expectErr: true,
@@ -4143,6 +4387,8 @@ func Test_validateTopologyControlPlaneVersion(t *testing.T) {
 					Build(),
 			},
 		},
+		// TESTMAP VER-14: reject an upgrade if the control plane doesn't have the current version yet
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "should block update if kcp is not yet upgraded",
 			expectErr: true,
@@ -4191,16 +4437,22 @@ func Test_validateTopologyWorkerVersions(t *testing.T) {
 		mpVersion       string
 		expectErrs      []string
 	}{
+		// TESTMAP CLASS-2: accept a Cluster using a reconciled ClusterClass
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name:            "should pass if no version is pinned",
 			topologyVersion: "v1.34.0",
 		},
+		// TESTMAP VER-5: accept MachineDeployment and MachinePool versions up to 3 minor versions older than the topology version
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:            "should pass if valid versions are pinned",
 			topologyVersion: "v1.34.0",
 			mdVersion:       "v1.33.0",
 			mpVersion:       "v1.33.0",
 		},
+		// TESTMAP VER-5: accept MachineDeployment and MachinePool versions up to 3 minor versions older than the topology version
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			// The window is topology.version minus maxWorkerMinorVersionSkew up to topology.version.
 			name:            "should pass at the edge of the skew budget",
@@ -4208,6 +4460,8 @@ func Test_validateTopologyWorkerVersions(t *testing.T) {
 			mdVersion:       "v1.31.0",
 			mpVersion:       "v1.31.0",
 		},
+		// TESTMAP VER-5: ignore pre-releases and build tags in the version skew policy
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			// Skew is judged on major.minor, so pre-release and build metadata do not affect it.
 			name:            "should ignore pre-release and build metadata when judging skew",
@@ -4215,11 +4469,15 @@ func Test_validateTopologyWorkerVersions(t *testing.T) {
 			mdVersion:       "v1.31.5+vmware.1",
 			mpVersion:       "v1.34.0-rc.0",
 		},
+		// TESTMAP VER-5: accept MachineDeployment and MachinePool versions older than the topology version by pre-release or build tag
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:            "should pass a pin on an older pre-release than the topology version",
 			topologyVersion: "v1.34.0",
 			mdVersion:       "v1.34.0-rc.0",
 		},
+		// TESTMAP VER-5: reject MachineDeployment and MachinePool versions newer than the topology version by pre-release or build tag
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			// Pre-releases are compared, so a worker never runs a newer version than the control plane.
 			name:            "should reject a pin on a newer pre-release than the topology version",
@@ -4227,18 +4485,26 @@ func Test_validateTopologyWorkerVersions(t *testing.T) {
 			mdVersion:       "v1.34.0-beta.0",
 			expectErrs:      []string{"version cannot be greater than Cluster.spec.topology.version \"v1.34.0-alpha.0\""},
 		},
+		// TESTMAP VER-4: reject a MachineDeployment version without the v prefix
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:            "should reject a pinned version without a v prefix",
 			topologyVersion: "v1.34.0",
 			mdVersion:       "1.33.0",
 			expectErrs:      []string{"must start with v"},
 		},
+		// TESTMAP VER-4: reject a MachineDeployment version that is not a strict semantic version
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:            "should reject a pinned version that is not a semantic version",
 			topologyVersion: "v1.34.0",
 			mdVersion:       "vfoo",
 			expectErrs:      []string{"version must be a valid semantic version"},
 		},
+		// TESTMAP VER-4: reject a MachineDeployment version that is not a strict semantic version
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
+		// TESTMAP VER-4: reject an update to a MachineDeployment version that is not a strict semantic version
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			// Parsed strictly, like Cluster.spec.topology.version. A tolerantly parsed "v1.34" would
 			// be admitted here and then rejected by the MachineDeployment webhook.
@@ -4247,12 +4513,16 @@ func Test_validateTopologyWorkerVersions(t *testing.T) {
 			mdVersion:       "v1.34",
 			expectErrs:      []string{"version must be a valid semantic version"},
 		},
+		// TESTMAP VER-5: reject MachineDeployment and MachinePool versions newer than the topology version or outside the version skew policy
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:            "should reject a pin on a newer minor than the topology version",
 			topologyVersion: "v1.33.0",
 			mdVersion:       "v1.34.0",
 			expectErrs:      []string{"version cannot be greater than Cluster.spec.topology.version \"v1.33.0\""},
 		},
+		// TESTMAP VER-5: reject a MachineDeployment version newer than the topology version by patch version
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			// The skew check is minor-granular, so the ceiling is what catches this one.
 			name:            "should reject a pin on a newer patch than the topology version",
@@ -4260,18 +4530,24 @@ func Test_validateTopologyWorkerVersions(t *testing.T) {
 			mdVersion:       "v1.34.9",
 			expectErrs:      []string{"version cannot be greater than Cluster.spec.topology.version \"v1.34.0\""},
 		},
+		// TESTMAP VER-5: reject a MachineDeployment version with another major version
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:            "should reject a MachineDeployment pin outside the skew budget",
 			topologyVersion: "v1.35.0",
 			mdVersion:       "v1.31.0",
 			expectErrs:      []string{"spec.topology.workers.machineDeployments[md-0].version: Invalid value: \"v1.31.0\": version does not conform to the Kubernetes version skew policy: it cannot be more than 3 minor versions older than Cluster.spec.topology.version \"v1.35.0\""},
 		},
+		// TESTMAP VER-5: reject MachineDeployment and MachinePool versions newer than the topology version or outside the version skew policy
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:            "should reject a MachinePool pin outside the skew budget",
 			topologyVersion: "v1.35.0",
 			mpVersion:       "v1.31.0",
 			expectErrs:      []string{"spec.topology.workers.machinePools[mp-0].version: Invalid value: \"v1.31.0\": version does not conform to the Kubernetes version skew policy"},
 		},
+		// TESTMAP VER-5: reject MachineDeployment and MachinePool versions newer than the topology version or outside the version skew policy
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			// One error per offending pin, so the user sees every one that has to move.
 			name:            "should report every pin outside the skew budget",
@@ -4283,6 +4559,8 @@ func Test_validateTopologyWorkerVersions(t *testing.T) {
 				"spec.topology.workers.machinePools[mp-0].version",
 			},
 		},
+		// TESTMAP VER-6: reject a MachineDeployment version together with the defer-upgrade and hold-upgrade-sequence annotations
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:            "should reject a pinned version combined with the defer-upgrade annotation",
 			topologyVersion: "v1.34.0",
@@ -4290,6 +4568,8 @@ func Test_validateTopologyWorkerVersions(t *testing.T) {
 			mdAnnotations:   map[string]string{clusterv1.ClusterTopologyDeferUpgradeAnnotation: ""},
 			expectErrs:      []string{"cannot be set together with the " + clusterv1.ClusterTopologyDeferUpgradeAnnotation},
 		},
+		// TESTMAP VER-6: reject a MachineDeployment version together with the defer-upgrade and hold-upgrade-sequence annotations
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:            "should reject a pinned version combined with the hold-upgrade-sequence annotation",
 			topologyVersion: "v1.34.0",
@@ -4297,6 +4577,8 @@ func Test_validateTopologyWorkerVersions(t *testing.T) {
 			mdAnnotations:   map[string]string{clusterv1.ClusterTopologyHoldUpgradeSequenceAnnotation: ""},
 			expectErrs:      []string{"cannot be set together with the " + clusterv1.ClusterTopologyHoldUpgradeSequenceAnnotation},
 		},
+		// TESTMAP VER-5: reject MachineDeployment and MachinePool versions newer than the topology version by pre-release or build tag
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			// Build tags are compared, so a worker never runs a newer build than the control plane.
 			name:            "should reject a pin on a newer build than the topology version",
@@ -4304,11 +4586,15 @@ func Test_validateTopologyWorkerVersions(t *testing.T) {
 			mdVersion:       "v1.34.0+vmware.2",
 			expectErrs:      []string{"version cannot be greater than Cluster.spec.topology.version \"v1.34.0+vmware.1\""},
 		},
+		// TESTMAP VER-5: accept MachineDeployment and MachinePool versions older than the topology version by pre-release or build tag
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:            "should pass a pin on an older build than the topology version",
 			topologyVersion: "v1.34.0+vmware.2",
 			mdVersion:       "v1.34.0+vmware.1",
 		},
+		// TESTMAP VER-5: skip the version bounds if the topology version is invalid
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			// An unparsable topology version is already reported for spec.topology.version.
 			name:            "should not report skew for an unparsable topology version",
@@ -4357,16 +4643,22 @@ func Test_validateTopologyWorkerVersionsFeatureGate(t *testing.T) {
 		new            *clusterv1.Cluster
 		expectErrs     []string
 	}{
+		// TESTMAP VER-5: accept MachineDeployment and MachinePool versions up to 3 minor versions older than the topology version
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:           "should pass setting versions if the feature gate is enabled",
 			versionPinning: true,
 			new:            clusterWith("v1.33.0", "v1.33.0"),
 		},
+		// TESTMAP CLASS-2: accept a Cluster using a reconciled ClusterClass
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name:           "should pass if no version is set",
 			versionPinning: false,
 			new:            clusterWith("", ""),
 		},
+		// TESTMAP VER-3: reject MachineDeployment and MachinePool versions if the ClusterTopologyWorkerVersionPinning feature gate is disabled
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:           "should reject versions if the feature gate is disabled",
 			versionPinning: false,
@@ -4376,6 +4668,8 @@ func Test_validateTopologyWorkerVersionsFeatureGate(t *testing.T) {
 				"spec.topology.workers.machinePools[mp-0].version: Forbidden",
 			},
 		},
+		// TESTMAP VER-3: reject MachineDeployment and MachinePool versions if the ClusterTopologyWorkerVersionPinning feature gate is disabled
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:           "should reject a single version if the feature gate is disabled",
 			versionPinning: false,
@@ -4439,24 +4733,32 @@ func Test_validateTopologyWorkerVersionsUpdate(t *testing.T) {
 		versionPinningDisabled   bool
 		expectErrs               []string
 	}{
+		// TESTMAP VER-16: check only the MachineDeployments and MachinePools whose version changes
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:                "should pass if nothing changed",
 			old:                 clusterWithPins("v1.32.0", "v1.32.0", "v1.32.0"),
 			new:                 clusterWithPins("v1.32.0", "v1.32.0", "v1.32.0"),
 			controlPlaneVersion: "v1.32.0",
 		},
+		// TESTMAP VER-15: accept setting MachineDeployment and MachinePool versions equal to the control plane version
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:                "should pass on the first pin, equal to the control plane version",
 			old:                 clusterWithPins("v1.32.0", "", ""),
 			new:                 clusterWithPins("v1.32.0", "v1.32.0", "v1.32.0"),
 			controlPlaneVersion: "v1.32.0",
 		},
+		// TESTMAP VER-15: accept raising MachineDeployment and MachinePool versions to the control plane version
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:                "should pass when raising a pin towards the control plane version",
 			old:                 clusterWithPins("v1.32.0", "v1.31.0", "v1.31.0"),
 			new:                 clusterWithPins("v1.32.0", "v1.32.0", "v1.32.0"),
 			controlPlaneVersion: "v1.32.0",
 		},
+		// TESTMAP VER-16: reject MachineDeployment and MachinePool versions greater than the control plane version
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:                "should reject a pin above the control plane version",
 			old:                 clusterWithPins("v1.32.0", "v1.32.0", "v1.32.0"),
@@ -4464,6 +4766,8 @@ func Test_validateTopologyWorkerVersionsUpdate(t *testing.T) {
 			controlPlaneVersion: "v1.32.0",
 			expectErrs:          []string{"version cannot be greater than the control plane version"},
 		},
+		// TESTMAP VER-16: reject decreasing a MachineDeployment version
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:                "should reject a downgrade of a pin",
 			old:                 clusterWithPins("v1.32.0", "v1.32.0", "v1.32.0"),
@@ -4471,6 +4775,8 @@ func Test_validateTopologyWorkerVersionsUpdate(t *testing.T) {
 			controlPlaneVersion: "v1.32.0",
 			expectErrs:          []string{"version cannot be decreased"},
 		},
+		// TESTMAP VER-16: reject decreasing a MachineDeployment version to a pre-release
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			// Pre-releases are compared, so a pin cannot be moved back to a pre-release.
 			name:                "should reject a downgrade of a pin to a pre-release",
@@ -4479,6 +4785,8 @@ func Test_validateTopologyWorkerVersionsUpdate(t *testing.T) {
 			controlPlaneVersion: "v1.32.0",
 			expectErrs:          []string{"version cannot be decreased"},
 		},
+		// TESTMAP VER-16: reject decreasing a MachineDeployment version to an older build tag
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:                "should reject a downgrade of a pin to an older build",
 			old:                 clusterWithPins("v1.32.0+vmware.2", "v1.32.0+vmware.2", "v1.32.0+vmware.2"),
@@ -4486,6 +4794,8 @@ func Test_validateTopologyWorkerVersionsUpdate(t *testing.T) {
 			controlPlaneVersion: "v1.32.0+vmware.2",
 			expectErrs:          []string{"version cannot be decreased"},
 		},
+		// TESTMAP VER-16: reject a MachineDeployment version outside the version skew policy of the control plane
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:                "should reject a pin violating the version skew policy",
 			old:                 clusterWithPins("v1.32.0", "v1.32.0", "v1.32.0"),
@@ -4494,6 +4804,8 @@ func Test_validateTopologyWorkerVersionsUpdate(t *testing.T) {
 			// Note: a decrease is also reported, the skew error is the second one.
 			expectErrs: []string{"version cannot be decreased", "it cannot be more than 3 minor versions older than the control plane version"},
 		},
+		// TESTMAP VER-16: reject unsetting a MachineDeployment version not equal to the topology version
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:                "should reject unpinning while the pin is behind the topology version",
 			old:                 clusterWithPins("v1.32.0", "v1.31.0", "v1.32.0"),
@@ -4501,12 +4813,16 @@ func Test_validateTopologyWorkerVersionsUpdate(t *testing.T) {
 			controlPlaneVersion: "v1.32.0",
 			expectErrs:          []string{"version can be unset only if it is equal to Cluster.spec.topology.version"},
 		},
+		// TESTMAP VER-16: accept unsetting a MachineDeployment version equal to the topology version once it runs it
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:                "should pass when unpinning a pin equal to the topology version",
 			old:                 clusterWithPins("v1.32.0", "v1.32.0", "v1.32.0"),
 			new:                 clusterWithPins("v1.32.0", "", "v1.32.0"),
 			controlPlaneVersion: "v1.32.0",
 		},
+		// TESTMAP VER-16: reject unsetting a MachineDeployment version before the MachineDeployment runs it
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:                     "should reject unpinning before the pin reached the MachineDeployment",
 			old:                      clusterWithPins("v1.32.0", "v1.32.0", "v1.32.0"),
@@ -4514,12 +4830,16 @@ func Test_validateTopologyWorkerVersionsUpdate(t *testing.T) {
 			runningMachineDeployment: "v1.31.0",
 			expectErrs:               []string{"version can be unset only once MachineDeployment cluster1-md-0 runs version \"v1.32.0\", current version is \"v1.31.0\""},
 		},
+		// TESTMAP VER-16: accept unsetting a MachineDeployment version equal to the topology version once it runs it
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:                     "should pass unpinning once the pin reached the MachineDeployment",
 			old:                      clusterWithPins("v1.32.0", "v1.32.0", "v1.32.0"),
 			new:                      clusterWithPins("v1.32.0", "", "v1.32.0"),
 			runningMachineDeployment: "v1.32.0",
 		},
+		// TESTMAP VER-16: reject setting a MachineDeployment version lower than the version it runs
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			// The first pin has no previous pin to compare to, so it is validated against the version
 			// the MachineDeployment actually runs.
@@ -4530,6 +4850,8 @@ func Test_validateTopologyWorkerVersionsUpdate(t *testing.T) {
 			runningMachineDeployment: "v1.32.0",
 			expectErrs:               []string{"version cannot be lower than the version currently running"},
 		},
+		// TESTMAP VER-15: accept setting MachineDeployment and MachinePool versions equal to the control plane version
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:                     "should pass a first pin equal to the running version",
 			old:                      clusterWithPins("v1.32.0", "", "v1.32.0"),
@@ -4537,6 +4859,8 @@ func Test_validateTopologyWorkerVersionsUpdate(t *testing.T) {
 			controlPlaneVersion:      "v1.32.0",
 			runningMachineDeployment: "v1.32.0",
 		},
+		// TESTMAP VER-15: reject setting a MachineDeployment version while MachineDeployments and MachinePools are upgrading
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			// Like Cluster.spec.topology.version, a version can be set only once the Cluster completed
 			// its previous upgrade.
@@ -4547,6 +4871,8 @@ func Test_validateTopologyWorkerVersionsUpdate(t *testing.T) {
 			runningMachineDeployment: "v1.31.0",
 			expectErrs:               []string{"MachineDeployment/MachinePool versions cannot be changed: there are still MachineDeployments completing a previous upgrade: [cluster1-md-0]"},
 		},
+		// TESTMAP VER-15: reject setting a MachineDeployment version while the AfterClusterUpgrade hook is pending
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:                "should reject a pin while the AfterClusterUpgrade hook is still blocking",
 			old:                 withPendingAfterClusterUpgrade(clusterWithPins("v1.32.0", "v1.31.0", "v1.32.0")),
@@ -4554,6 +4880,8 @@ func Test_validateTopologyWorkerVersionsUpdate(t *testing.T) {
 			controlPlaneVersion: "v1.32.0",
 			expectErrs:          []string{"MachineDeployment/MachinePool versions cannot be changed: the \"AfterClusterUpgrade\" hook is still blocking"},
 		},
+		// TESTMAP VER-16: accept unsetting a MachineDeployment version if the ClusterTopologyWorkerVersionPinning feature gate is disabled
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			// The feature gate rejects every version, so unsetting must always be possible.
 			name:                   "should pass unpinning a pin behind the topology version if the feature gate is disabled",
@@ -4561,6 +4889,8 @@ func Test_validateTopologyWorkerVersionsUpdate(t *testing.T) {
 			new:                    clusterWithPins("v1.32.0", "", "v1.32.0"),
 			versionPinningDisabled: true,
 		},
+		// TESTMAP VER-16: reject a MachineDeployment version greater than the control plane version by pre-release
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			// Pre-releases are compared, so a worker never runs a newer version than the control plane.
 			// Note: the topology version is upgraded in the same request, so the control plane is the ceiling.
@@ -4570,6 +4900,8 @@ func Test_validateTopologyWorkerVersionsUpdate(t *testing.T) {
 			controlPlaneVersion: "v1.32.0-alpha.0",
 			expectErrs:          []string{"version cannot be greater than the control plane version"},
 		},
+		// TESTMAP VER-16: reject a MachineDeployment version greater than the control plane version by build tag
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			// Build tags are compared, so a worker never runs a newer build than the control plane.
 			// Note: the topology version is upgraded in the same request, so the control plane is the ceiling.
@@ -4579,6 +4911,8 @@ func Test_validateTopologyWorkerVersionsUpdate(t *testing.T) {
 			controlPlaneVersion: "v1.32.0+vmware.1",
 			expectErrs:          []string{"version cannot be greater than the control plane version"},
 		},
+		// TESTMAP VER-16: reject adding a MachineDeployment and a MachinePool with versions greater than the control plane version
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			// A MachineDeployment/MachinePool added with a version is validated like a first pin.
 			// Note: the topology version is upgraded in the same request, so the control plane is the ceiling.
@@ -4591,12 +4925,16 @@ func Test_validateTopologyWorkerVersionsUpdate(t *testing.T) {
 				"spec.topology.workers.machinePools[mp-0].version: Invalid value: \"v1.32.0\": version cannot be greater than the control plane version",
 			},
 		},
+		// TESTMAP VER-15: accept adding a MachineDeployment and a MachinePool with versions within the control plane version
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:                "should pass adding a MachineDeployment and a MachinePool with a version within the control plane version",
 			old:                 clusterWithoutWorkers("v1.32.0"),
 			new:                 clusterWithPins("v1.32.0", "v1.31.0", "v1.32.0"),
 			controlPlaneVersion: "v1.32.0",
 		},
+		// TESTMAP VER-15: reject changing a MachineDeployment version while the MachineDeployment is upgrading
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:                     "should reject changing a pin while the MachineDeployment is upgrading",
 			old:                      clusterWithPins("v1.32.0", "v1.31.0", "v1.32.0"),
@@ -4606,6 +4944,8 @@ func Test_validateTopologyWorkerVersionsUpdate(t *testing.T) {
 			machineDeploymentMachine: "v1.30.0",
 			expectErrs:               []string{"MachineDeployment/MachinePool versions cannot be changed: there are still MachineDeployments completing a previous upgrade: [cluster1-md-0]"},
 		},
+		// TESTMAP VER-16: reject unsetting a MachineDeployment version while the MachineDeployment is upgrading
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:                     "should reject unpinning while the MachineDeployment is upgrading",
 			old:                      clusterWithPins("v1.32.0", "v1.32.0", "v1.32.0"),
@@ -4615,6 +4955,8 @@ func Test_validateTopologyWorkerVersionsUpdate(t *testing.T) {
 			machineDeploymentMachine: "v1.31.0",
 			expectErrs:               []string{"version cannot be unset while MachineDeployment cluster1-md-0 is still completing a previous upgrade"},
 		},
+		// TESTMAP VER-15: accept raising MachineDeployment and MachinePool versions to the control plane version
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:                     "should pass changing a pin when the MachineDeployment is not upgrading",
 			old:                      clusterWithPins("v1.32.0", "v1.31.0", "v1.32.0"),
@@ -4623,6 +4965,8 @@ func Test_validateTopologyWorkerVersionsUpdate(t *testing.T) {
 			runningMachineDeployment: "v1.31.0",
 			machineDeploymentMachine: "v1.31.0",
 		},
+		// TESTMAP VER-15: reject changing a MachinePool version while the MachinePool is upgrading
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:                "should reject changing a pin while the MachinePool is upgrading",
 			old:                 clusterWithPins("v1.32.0", "v1.32.0", "v1.31.0"),
@@ -4632,6 +4976,8 @@ func Test_validateTopologyWorkerVersionsUpdate(t *testing.T) {
 			machinePoolNode:     "v1.30.0",
 			expectErrs:          []string{"MachineDeployment/MachinePool versions cannot be changed: there are still MachinePools completing a previous upgrade: [cluster1-mp-0]"},
 		},
+		// TESTMAP VER-16: reject unsetting a MachinePool version while the MachinePool is upgrading
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:               "should reject unpinning while the MachinePool is upgrading",
 			old:                clusterWithPins("v1.32.0", "v1.32.0", "v1.32.0"),
@@ -4640,6 +4986,8 @@ func Test_validateTopologyWorkerVersionsUpdate(t *testing.T) {
 			machinePoolNode:    "v1.31.0",
 			expectErrs:         []string{"version cannot be unset while MachinePool cluster1-mp-0 is still completing a previous upgrade"},
 		},
+		// TESTMAP VER-15: accept raising MachineDeployment and MachinePool versions to the control plane version
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:                "should pass changing a pin when the MachinePool is not upgrading",
 			old:                 clusterWithPins("v1.32.0", "v1.32.0", "v1.31.0"),
@@ -4648,6 +4996,8 @@ func Test_validateTopologyWorkerVersionsUpdate(t *testing.T) {
 			runningMachinePool:  "v1.31.0",
 			machinePoolNode:     "v1.31.0",
 		},
+		// TESTMAP VER-15: reject setting a MachineDeployment version while the control plane is upgrading
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			// While upgrading, the control plane version is the target of the upgrade, not the version it runs.
 			name:                "should reject a pin while the control plane is upgrading",
@@ -4657,6 +5007,8 @@ func Test_validateTopologyWorkerVersionsUpdate(t *testing.T) {
 			controlPlaneStatus:  "v1.32.0",
 			expectErrs:          []string{"MachineDeployment/MachinePool versions cannot be changed: control plane is still completing a previous upgrade"},
 		},
+		// TESTMAP VER-15: reject changing a MachineDeployment version if the control plane doesn't have the topology version yet
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			// The control plane is not upgrading yet, but it did not reach Cluster.spec.topology.version.
 			name:                "should reject a pin while the control plane did not reach the topology version",
@@ -4665,6 +5017,8 @@ func Test_validateTopologyWorkerVersionsUpdate(t *testing.T) {
 			controlPlaneVersion: "v1.33.0",
 			expectErrs:          []string{"MachineDeployment/MachinePool versions cannot be changed: Cluster.spec.topology.version 1.34.0 was not propagated to control plane yet (control plane version 1.33.0)"},
 		},
+		// TESTMAP VER-16: accept unsetting a MachineDeployment version while the control plane is upgrading
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:                "should pass unpinning while the control plane is upgrading",
 			old:                 clusterWithPins("v1.33.0", "v1.33.0", "v1.33.0"),
@@ -4672,6 +5026,8 @@ func Test_validateTopologyWorkerVersionsUpdate(t *testing.T) {
 			controlPlaneVersion: "v1.33.0",
 			controlPlaneStatus:  "v1.32.0",
 		},
+		// TESTMAP VER-15: reject setting a MachineDeployment version if the control plane can't be read
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			// Without the control plane the change cannot be validated, so it is rejected.
 			name:       "should reject a change if the control plane cannot be read",
@@ -4679,6 +5035,8 @@ func Test_validateTopologyWorkerVersionsUpdate(t *testing.T) {
 			new:        clusterWithPins("v1.32.0", "v1.32.0", "v1.32.0"),
 			expectErrs: []string{"MachineDeployment/MachinePool versions cannot be changed: failed to check if control plane is upgrading: failed to get control plane object"},
 		},
+		// TESTMAP VER-16: accept unsetting a MachineDeployment version equal to the topology version once it runs it
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			// Unpinning does not depend on the control plane, so it is allowed even if it cannot be read.
 			name: "should pass unpinning even if the control plane cannot be read",
@@ -4786,6 +5144,8 @@ func Test_validateTopologyMachineDeploymentVersions(t *testing.T) {
 		old               *clusterv1.Cluster
 		additionalObjects []client.Object
 	}{
+		// TESTMAP VER-11: accept increasing the minor version by 2 if the ClusterClass defines Kubernetes versions
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "should update if no machine deployment is exists",
 			expectErr: false,
@@ -4797,6 +5157,8 @@ func Test_validateTopologyMachineDeploymentVersions(t *testing.T) {
 				Build(),
 			additionalObjects: []client.Object{},
 		},
+		// TESTMAP VER-14: accept an upgrade if the previous upgrade completed
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "should update if machine deployments are fully upgraded and up to date",
 			expectErr: false,
@@ -4818,6 +5180,8 @@ func Test_validateTopologyMachineDeploymentVersions(t *testing.T) {
 				}).WithVersion("v1.19.1").Build(),
 			},
 		},
+		// TESTMAP VER-14: reject an upgrade if a MachineDeployment doesn't have the current version yet
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "should block update if machine deployment is not yet upgraded",
 			expectErr: true,
@@ -4839,6 +5203,8 @@ func Test_validateTopologyMachineDeploymentVersions(t *testing.T) {
 				}).WithVersion("v1.18.1").Build(),
 			},
 		},
+		// TESTMAP VER-14: reject an upgrade if a MachineDeployment is upgrading
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "should block update if machine deployment is upgrading",
 			expectErr: true,
@@ -4865,6 +5231,8 @@ func Test_validateTopologyMachineDeploymentVersions(t *testing.T) {
 				}).WithVersion("v1.18.1").Build(),
 			},
 		},
+		// TESTMAP VER-14: accept an upgrade if a MachineDeployment has its own version
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			// A pinned MachineDeployment intentionally sits at another version, so it must not be
 			// reported as completing a previous upgrade.
@@ -4889,6 +5257,8 @@ func Test_validateTopologyMachineDeploymentVersions(t *testing.T) {
 				}).WithVersion("v1.18.1").Build(),
 			},
 		},
+		// TESTMAP VER-14: reject an upgrade if a MachineDeployment with its own version doesn't have it yet
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "should block update if the pin did not reach the machine deployment yet",
 			expectErr: true,
@@ -4911,6 +5281,8 @@ func Test_validateTopologyMachineDeploymentVersions(t *testing.T) {
 				}).WithVersion("v1.17.1").Build(),
 			},
 		},
+		// TESTMAP VER-14: reject an upgrade if a MachineDeployment with its own version is upgrading
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			// The pin only changes the version comparison, not the real upgrading check.
 			name:      "should block update if pinned machine deployment is upgrading",
@@ -4969,6 +5341,8 @@ func Test_validateTopologyMachinePoolVersions(t *testing.T) {
 		additionalObjects []client.Object
 		workloadObjects   []client.Object
 	}{
+		// TESTMAP VER-11: accept increasing the minor version by 2 if the ClusterClass defines Kubernetes versions
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "should update if no machine pool is exists",
 			expectErr: false,
@@ -4981,6 +5355,8 @@ func Test_validateTopologyMachinePoolVersions(t *testing.T) {
 			additionalObjects: []client.Object{},
 			workloadObjects:   []client.Object{},
 		},
+		// TESTMAP VER-14: accept an upgrade if the previous upgrade completed
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "should update if machine pools are fully upgraded and up to date",
 			expectErr: false,
@@ -5003,6 +5379,8 @@ func Test_validateTopologyMachinePoolVersions(t *testing.T) {
 			},
 			workloadObjects: []client.Object{},
 		},
+		// TESTMAP VER-14: reject an upgrade if a MachinePool doesn't have the current version yet
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "should block update if machine pool is not yet upgraded",
 			expectErr: true,
@@ -5025,6 +5403,8 @@ func Test_validateTopologyMachinePoolVersions(t *testing.T) {
 			},
 			workloadObjects: []client.Object{},
 		},
+		// TESTMAP VER-14: reject an upgrade if a MachinePool is upgrading
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "should block update machine pool is upgrading",
 			expectErr: true,
@@ -5052,6 +5432,8 @@ func Test_validateTopologyMachinePoolVersions(t *testing.T) {
 				},
 			},
 		},
+		// TESTMAP VER-14: reject an upgrade if the Node of a MachinePool can't be read
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "should block update if it cannot get the node of a machine pool",
 			expectErr: true,
@@ -5074,6 +5456,8 @@ func Test_validateTopologyMachinePoolVersions(t *testing.T) {
 			},
 			workloadObjects: []client.Object{},
 		},
+		// TESTMAP VER-14: accept an upgrade if a MachinePool has its own version
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			// A pinned MachinePool intentionally sits at another version, so it must not be reported
 			// as completing a previous upgrade.
@@ -5099,6 +5483,8 @@ func Test_validateTopologyMachinePoolVersions(t *testing.T) {
 			},
 			workloadObjects: []client.Object{},
 		},
+		// TESTMAP VER-14: reject an upgrade if a MachinePool with its own version doesn't have it yet
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			name:      "should block update if the pin did not reach the machine pool yet",
 			expectErr: true,
@@ -5122,6 +5508,8 @@ func Test_validateTopologyMachinePoolVersions(t *testing.T) {
 			},
 			workloadObjects: []client.Object{},
 		},
+		// TESTMAP VER-14: reject an upgrade if a MachinePool with its own version is upgrading
+		//   Moved to TestClusterWebhookTopologyVersion (cluster_topology_version_test.go).
 		{
 			// The pin only changes the version comparison, not the real upgrading check.
 			name:      "should block update if pinned machine pool is upgrading",
@@ -5187,11 +5575,15 @@ func TestValidateAutoscalerAnnotationsForCluster(t *testing.T) {
 		cluster      *clusterv1.Cluster
 		clusterClass *clusterv1.ClusterClass
 	}{
+		// TESTMAP CLASS-2: accept a Cluster using a reconciled ClusterClass
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name:      "no workers in topology",
 			expectErr: false,
 			cluster:   &clusterv1.Cluster{},
 		},
+		// TESTMAP CLASS-3, CLASS-4: accept a MachineDeployment and a MachinePool topology with the same name
+		//   Moved to TestClusterWebhookClusterClass (cluster_topology_clusterclass_test.go).
 		{
 			name:      "replicas is not set",
 			expectErr: false,
@@ -5202,6 +5594,8 @@ func TestValidateAutoscalerAnnotationsForCluster(t *testing.T) {
 					Build()).
 				Build(),
 		},
+		// TESTMAP AUTOSCALER-2: accept replicas if only another MachineDeploymentClass has autoscaler annotations
+		//   Moved to TestClusterWebhookAutoscaler (cluster_topology_autoscaler_test.go).
 		{
 			name:      "replicas is set but there are no autoscaler annotations",
 			expectErr: false,
@@ -5214,6 +5608,8 @@ func TestValidateAutoscalerAnnotationsForCluster(t *testing.T) {
 					Build()).
 				Build(),
 		},
+		// TESTMAP AUTOSCALER-1: reject replicas together with autoscaler annotations
+		//   Moved to TestClusterWebhookAutoscaler (cluster_topology_autoscaler_test.go).
 		{
 			name:      "replicas is set on an MD that has only one annotation",
 			expectErr: true,
@@ -5229,6 +5625,8 @@ func TestValidateAutoscalerAnnotationsForCluster(t *testing.T) {
 					Build()).
 				Build(),
 		},
+		// TESTMAP AUTOSCALER-1: reject replicas only once if both autoscaler annotations are set
+		//   Moved to TestClusterWebhookAutoscaler (cluster_topology_autoscaler_test.go).
 		{
 			name:      "replicas is set on an MD that has two annotations",
 			expectErr: true,
@@ -5249,6 +5647,7 @@ func TestValidateAutoscalerAnnotationsForCluster(t *testing.T) {
 					Build()).
 				Build(),
 		},
+		// TESTMAP not ported: unreachable through ValidateCreate/ValidateUpdate, with a ClusterClass an unknown class is rejected by CLASS-3, without one AUTOSCALER-2 is skipped
 		{
 			name:      "replicas is set, there are no autoscaler annotations on the Cluster MDT, but there is no matching ClusterClass MDC",
 			expectErr: false,
@@ -5265,6 +5664,8 @@ func TestValidateAutoscalerAnnotationsForCluster(t *testing.T) {
 				WithWorkerMachineDeploymentClasses(*builder.MachineDeploymentClass("mdc2").Build()).
 				Build(),
 		},
+		// TESTMAP AUTOSCALER-2: reject replicas if the MachineDeploymentClass has autoscaler annotations
+		//   Moved to TestClusterWebhookAutoscaler (cluster_topology_autoscaler_test.go).
 		{
 			name:      "replicas is set, there are no autoscaler annotations on the Cluster MDT, but there is only one on the ClusterClass MDC",
 			expectErr: true,
@@ -5285,6 +5686,8 @@ func TestValidateAutoscalerAnnotationsForCluster(t *testing.T) {
 					Build()).
 				Build(),
 		},
+		// TESTMAP AUTOSCALER-2: reject replicas if the MachineDeploymentClass has autoscaler annotations
+		//   Moved to TestClusterWebhookAutoscaler (cluster_topology_autoscaler_test.go).
 		{
 			name:      "replicas is set, there are no autoscaler annotations on the Cluster MDT, but there are two on the ClusterClass MDC",
 			expectErr: true,
@@ -5327,6 +5730,8 @@ func Test_validateMachineHealthChecks(t *testing.T) {
 		mutate       func(*clusterv1.Cluster)
 		wantWarnings admission.Warnings
 	}{
+		// TESTMAP MHC-6: warn if control plane and MachineDeployment health checks are disabled but have values
+		//   Moved to TestClusterWebhookHealthCheck (cluster_topology_healthcheck_test.go).
 		{
 			name: "Should warn when control plane healthCheck checks are set while healthCheck is disabled",
 			mutate: func(cluster *clusterv1.Cluster) {
@@ -5339,6 +5744,8 @@ func Test_validateMachineHealthChecks(t *testing.T) {
 			},
 			wantWarnings: admission.Warnings{"spec.topology.controlPlane.healthCheck: checks and remediation are ignored while enabled is false"},
 		},
+		// TESTMAP MHC-6: warn if control plane and MachineDeployment health checks are disabled but have values
+		//   Moved to TestClusterWebhookHealthCheck (cluster_topology_healthcheck_test.go).
 		{
 			name: "Should warn when MachineDeployment healthCheck checks are set while healthCheck is disabled",
 			mutate: func(cluster *clusterv1.Cluster) {
@@ -5351,6 +5758,8 @@ func Test_validateMachineHealthChecks(t *testing.T) {
 			},
 			wantWarnings: admission.Warnings{"spec.topology.workers.machineDeployments[workers1].healthCheck: checks and remediation are ignored while enabled is false"},
 		},
+		// TESTMAP MHC-3, MHC-5: accept enabling health checks defined in the topology
+		//   Moved to TestClusterWebhookHealthCheck (cluster_topology_healthcheck_test.go).
 		{
 			name: "Should not warn when control plane healthCheck checks are set while healthCheck is enabled",
 			mutate: func(cluster *clusterv1.Cluster) {
@@ -5362,6 +5771,8 @@ func Test_validateMachineHealthChecks(t *testing.T) {
 				}
 			},
 		},
+		// TESTMAP MHC-3, MHC-5: accept enabling health checks defined in the topology
+		//   Moved to TestClusterWebhookHealthCheck (cluster_topology_healthcheck_test.go).
 		{
 			name: "Should not warn when MachineDeployment healthCheck checks are set while healthCheck is enabled",
 			mutate: func(cluster *clusterv1.Cluster) {
@@ -5373,6 +5784,8 @@ func Test_validateMachineHealthChecks(t *testing.T) {
 				}
 			},
 		},
+		// TESTMAP MHC-6: don't warn if control plane and MachineDeployment health checks are disabled without values
+		//   Moved to TestClusterWebhookHealthCheck (cluster_topology_healthcheck_test.go).
 		{
 			name: "Should not warn when healthCheck is disabled without checks or remediation",
 			mutate: func(cluster *clusterv1.Cluster) {
@@ -5424,8 +5837,12 @@ func refToUnstructured(ref *clusterv1.ClusterClassTemplateReference) *unstructur
 
 type fakeClusterCache struct {
 	client client.Reader
+	err    error
 }
 
 func (f *fakeClusterCache) GetReader(_ context.Context, _ types.NamespacedName) (client.Reader, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
 	return f.client, nil
 }
