@@ -25,6 +25,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apiextensionsv1 "k8s.io/apiextensions-api/pkg/apis/apiextensions/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/version"
 	utilfeature "k8s.io/component-base/featuregate/testing"
@@ -2859,7 +2860,7 @@ func TestClusterClassValidationWithClusterAwareChecks(t *testing.T) {
 			expectErr: false,
 		},
 		{
-			// Removing a version a MachineDeployment/MachinePool still uses must be rejected here, otherwise every later update to that Cluster would be rejected by ValidateClusterForClusterClass.
+			// Removing a version a MachineDeployment/MachinePool still uses must be rejected here, otherwise every later update to that Cluster would be rejected by the Cluster webhook (VER-2).
 			name: "fail if ClusterClass does not contain the kubernetes version used by a MachineDeployment",
 			clusters: []client.Object{
 				builder.Cluster(metav1.NamespaceDefault, "cluster1").
@@ -3157,4 +3158,13 @@ func invalidAnnotations() map[string]string {
 	return map[string]string{
 		"/invalid-key": "foo",
 	}
+}
+
+func refToUnstructured(ref *clusterv1.ClusterClassTemplateReference) *unstructured.Unstructured {
+	gvk := ref.GroupVersionKind()
+	output := &unstructured.Unstructured{}
+	output.SetKind(gvk.Kind)
+	output.SetAPIVersion(gvk.GroupVersion().String())
+	output.SetName(ref.Name)
+	return output
 }
