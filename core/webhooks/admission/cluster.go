@@ -162,6 +162,7 @@ func (webhook *Cluster) validate(ctx context.Context, oldCluster, newCluster *cl
 	var allErrs field.ErrorList
 	var allWarnings admission.Warnings
 	// The Cluster name is used as a label value. This check ensures that names which are not valid label values are rejected.
+	// RULE SPEC-1: metadata.name must be a valid label value.
 	if errs := content.IsLabelValue(newCluster.Name); len(errs) != 0 {
 		for _, err := range errs {
 			allErrs = append(
@@ -176,6 +177,7 @@ func (webhook *Cluster) validate(ctx context.Context, oldCluster, newCluster *cl
 	}
 
 	specPath := field.NewPath("spec")
+	// RULE SPEC-3: spec.infrastructureRef cannot be removed.
 	if !newCluster.Spec.InfrastructureRef.IsDefined() && oldCluster != nil && oldCluster.Spec.InfrastructureRef.IsDefined() {
 		allErrs = append(
 			allErrs,
@@ -186,6 +188,7 @@ func (webhook *Cluster) validate(ctx context.Context, oldCluster, newCluster *cl
 		)
 	}
 
+	// RULE SPEC-2: one of spec.controlPlaneRef, spec.infrastructureRef, spec.topology must be set.
 	if !newCluster.Spec.ControlPlaneRef.IsDefined() && !newCluster.Spec.InfrastructureRef.IsDefined() &&
 		!newCluster.Spec.Topology.IsDefined() {
 		allErrs = append(
@@ -197,6 +200,7 @@ func (webhook *Cluster) validate(ctx context.Context, oldCluster, newCluster *cl
 		)
 	}
 
+	// RULE SPEC-4: spec.controlPlaneRef cannot be removed.
 	if !newCluster.Spec.ControlPlaneRef.IsDefined() && oldCluster != nil && oldCluster.Spec.ControlPlaneRef.IsDefined() {
 		allErrs = append(
 			allErrs,
@@ -208,6 +212,7 @@ func (webhook *Cluster) validate(ctx context.Context, oldCluster, newCluster *cl
 	}
 
 	// Ensure that the CIDR blocks defined under ClusterNetwork are valid.
+	// RULE SPEC-5: spec.clusterNetwork.{pods,services}.cidrBlocks must be valid CIDRs (see validateCIDRBlocks).
 	allErrs = append(allErrs, validateCIDRBlocks(specPath.Child("clusterNetwork", "pods", "cidrBlocks"),
 		newCluster.Spec.ClusterNetwork.Pods.CIDRBlocks)...)
 	allErrs = append(allErrs, validateCIDRBlocks(specPath.Child("clusterNetwork", "services", "cidrBlocks"),
@@ -225,6 +230,7 @@ func (webhook *Cluster) validate(ctx context.Context, oldCluster, newCluster *cl
 	// On update.
 	if oldCluster != nil {
 		// Error if the update moves the cluster from Managed to Unmanaged i.e. the managed topology is removed on update.
+		// RULE SPEC-6: spec.topology cannot be removed.
 		if oldCluster.Spec.Topology.IsDefined() && !newCluster.Spec.Topology.IsDefined() {
 			allErrs = append(allErrs, field.Forbidden(
 				topologyPath,
@@ -244,6 +250,7 @@ func (webhook *Cluster) validateTopology(ctx context.Context, oldCluster, newClu
 
 	// NOTE: ClusterClass and managed topologies are behind ClusterTopology feature gate flag; the web hook
 	// must prevent the usage of Cluster.Topology in case the feature flag is disabled.
+	// RULE TOPO-1: spec.topology requires the ClusterTopology feature gate; stops all topology rules.
 	if !features.Gates.Enabled(features.ClusterTopology) {
 		return allWarnings, field.ErrorList{
 			field.Forbidden(
@@ -256,6 +263,7 @@ func (webhook *Cluster) validateTopology(ctx context.Context, oldCluster, newClu
 	var allErrs field.ErrorList
 
 	// class should be defined.
+	// RULE CLASS-1: spec.topology.classRef.name must be set; stops all other topology rules.
 	if newCluster.GetClassKey().Name == "" {
 		allErrs = append(
 			allErrs,
@@ -268,18 +276,25 @@ func (webhook *Cluster) validateTopology(ctx context.Context, oldCluster, newClu
 		return allWarnings, allErrs
 	}
 
+	// RULE VER-1, VER-4 to VER-6: see validateTopologyVersion and validateWorkerVersion.
 	allErrs = append(allErrs, validateTopologyVersion(newCluster.Spec.Topology, fldPath)...)
+	// RULE VER-3: see validateTopologyWorkerVersionsFeatureGate.
 	allErrs = append(allErrs, validateTopologyWorkerVersionsFeatureGate(newCluster, fldPath)...)
+	// RULE TOPO-2: MachinePools require the MachinePool feature gate.
 	allErrs = append(allErrs, validateMachinePoolsFeatureGate(newCluster.Spec.Topology.Workers.MachinePools, fldPath.Child("workers", "machinePools"))...)
 
 	// metadata in topology should be valid
+	// RULE TOPO-3: see validateTopologyMetadata.
 	allErrs = append(allErrs, validateTopologyMetadata(newCluster.Spec.Topology, fldPath)...)
 
+	// RULE TOPO-4: see validateTopologyRollout.
 	allErrs = append(allErrs, validateTopologyRollout(newCluster.Spec.Topology, fldPath)...)
 
+	// RULE TOPO-5, TOPO-6: see validateTopologyTaints.
 	allErrs = append(allErrs, validateTopologyTaints(newCluster.Spec.Topology, fldPath)...)
 
 	// upgrade concurrency should be a numeric value.
+	// RULE VER-7: the upgrade-concurrency annotation must be an integer >= 1.
 	if concurrency, ok := newCluster.Annotations[clusterv1.ClusterTopologyUpgradeConcurrencyAnnotation]; ok {
 		concurrencyAnnotationField := field.NewPath("metadata", "annotations", clusterv1.ClusterTopologyUpgradeConcurrencyAnnotation)
 		concurrencyInt, err := strconv.Atoi(concurrency)
@@ -301,6 +316,7 @@ func (webhook *Cluster) validateTopology(ctx context.Context, oldCluster, newClu
 	// Get the ClusterClass referenced in the Cluster.
 	// Note: If the ClusterClass is not found, a warning and no err is returned and the ClusterClass is nil.
 	// Note: If the ClusterClass is not reconciled, a warning and no err is returned and the ClusterClass is returned.
+	// RULE CLASS-2: the ClusterClass is read; a read error stops all following topology rules (see validateClusterClassExistsAndIsReconciled).
 	clusterClass, warnings, err := webhook.validateClusterClassExistsAndIsReconciled(ctx, newCluster)
 	if err != nil {
 		return allWarnings, append(allErrs, field.InternalError(fldPath.Child("classRef"), err))
@@ -309,23 +325,27 @@ func (webhook *Cluster) validateTopology(ctx context.Context, oldCluster, newClu
 
 	// If we could get the ClusterClass validate the Cluster based on the ClusterClass.
 	if clusterClass != nil {
+		// RULE VER-2, CLASS-3, CLASS-4: see ValidateClusterForClusterClass (ClusterClass available).
 		allErrs = append(allErrs, ValidateClusterForClusterClass(newCluster, clusterClass)...)
 	}
 
 	// Validate the MachineHealthChecks defined in the cluster topology.
 	// Note: ClusterClass validation is only run if clusterClass is not nil.
+	// RULE MHC-1 to MHC-6: see validateMachineHealthChecks.
 	mhcWarnings, mhcErrs := validateMachineHealthChecks(webhook.MHCProgramCache, newCluster, clusterClass)
 	allWarnings = append(allWarnings, mhcWarnings...)
 	allErrs = append(allErrs, mhcErrs...)
 
 	// Validate the Cluster and associated ClusterClass' autoscaler annotations.
 	// Note: ClusterClass validation is only run if clusterClass is not nil.
+	// RULE AUTOSCALER-1, AUTOSCALER-2: see validateAutoscalerAnnotationsForCluster.
 	allErrs = append(allErrs, validateAutoscalerAnnotationsForCluster(newCluster, clusterClass)...)
 
 	if oldCluster != nil { // On update
 		// The ClusterClass must exist to proceed with update validation as in that case the ClusterClass
 		// should always be there (vs. during create it could be racy if Cluster and ClusterClass are created
 		// at the same time). Return an error if the ClusterClass was not found.
+		// RULE CLASS-5: on update the ClusterClass must exist; stops CLASS-6, CLASS-7 and the VER update rules.
 		if clusterClass == nil {
 			allErrs = append(
 				allErrs, field.InternalError(
@@ -335,6 +355,7 @@ func (webhook *Cluster) validateTopology(ctx context.Context, oldCluster, newClu
 		}
 
 		// Topology or Class can not be added or update unless ClusterTopologyUnsafeUpdateClassNameAnnotation is set.
+		// RULE CLASS-6: classRef cannot be set on an existing Cluster without one, unless the unsafe-update-class-name annotation is set; stops CLASS-7 and the VER update rules.
 		if !oldCluster.Spec.Topology.IsDefined() || oldCluster.GetClassKey().Name == "" {
 			if _, ok := newCluster.Annotations[clusterv1.ClusterTopologyUnsafeUpdateClassNameAnnotation]; ok {
 				return allWarnings, allErrs
@@ -351,11 +372,13 @@ func (webhook *Cluster) validateTopology(ctx context.Context, oldCluster, newClu
 			return allWarnings, allErrs
 		}
 
+		// RULE VER-8 to VER-16: see validateTopologyVersionUpdate.
 		versionWarnings, versionErrs := webhook.validateTopologyVersionUpdate(ctx, oldCluster, newCluster, clusterClass, fldPath)
 		allWarnings = append(allWarnings, versionWarnings...)
 		allErrs = append(allErrs, versionErrs...)
 
 		// If the ClusterClass referenced in the Topology has changed compatibility checks are needed.
+		// RULE CLASS-7: when classRef changes, the old ClusterClass must be readable and compatible with the new one.
 		if oldCluster.GetClassKey() != newCluster.GetClassKey() {
 			// Check to see if the ClusterClass referenced in the old version of the Cluster exists.
 			// Return early with errors if the old ClusterClass can't be retrieved.
@@ -388,6 +411,7 @@ func validateTopologyVersion(topology clusterv1.Topology, fldPath *field.Path) f
 	var allErrs field.ErrorList
 
 	// version should be valid.
+	// RULE VER-1: spec.topology.version must start with v and be a strict semantic version.
 	if !strings.HasPrefix(topology.Version, "v") {
 		allErrs = append(
 			allErrs,
@@ -423,6 +447,7 @@ func (webhook *Cluster) validateTopologyVersionUpdate(ctx context.Context, oldCl
 	var allErrs field.ErrorList
 
 	// Note: parsed strictly, like in validateTopologyVersion.
+	// RULE VER-8: the new and old spec.topology.version must be strict semantic versions (the new one is also reported by VER-1).
 	inVersion, err := semver.Parse(strings.TrimPrefix(newCluster.Spec.Topology.Version, "v"))
 	if err != nil {
 		allErrs = append(
@@ -447,6 +472,7 @@ func (webhook *Cluster) validateTopologyVersionUpdate(ctx context.Context, oldCl
 		)
 	}
 
+	// RULE VER-9: with the unsafe-update-version annotation the version change rules are skipped (warning); stops VER-10 to VER-16.
 	if _, ok := newCluster.GetAnnotations()[clusterv1.ClusterTopologyUnsafeUpdateVersionAnnotation]; ok {
 		log := ctrl.LoggerFrom(ctx)
 		warningMsg := fmt.Sprintf("Skipping version validation for Cluster because annotation %q is set.", clusterv1.ClusterTopologyUnsafeUpdateVersionAnnotation)
@@ -465,11 +491,14 @@ func (webhook *Cluster) validateTopologyVersionUpdate(ctx context.Context, oldCl
 	//
 	// If a generateUpgradePlan extension is defined, we assume that additionally a Cluster validating webhook is implemented
 	// that validates Cluster.spec.topology.version in a way that matches with GenerateUpgradePlan responses.
+	// RULE VER-11: the ceiling applies only without kubernetesVersions and without a generateUpgradePlan extension in the ClusterClass.
 	shouldValidateVersionCeiling := len(clusterClass.Spec.KubernetesVersions) == 0 && clusterClass.Spec.Upgrade.External.GenerateUpgradePlanExtension == ""
+	// RULE VER-10 to VER-14: see validateClusterVersionUpdate; only the first one that fails is reported.
 	if err := webhook.validateClusterVersionUpdate(ctx, fldPath.Child("version"), newCluster.Spec.Topology.Version, inVersion, oldVersion, newCluster, oldCluster, shouldValidateVersionCeiling); err != nil {
 		allErrs = append(allErrs, err)
 	}
 
+	// RULE VER-15, VER-16: see validateTopologyWorkerVersionsUpdate.
 	allErrs = append(allErrs, webhook.validateTopologyWorkerVersionsUpdate(ctx, oldCluster, newCluster, fldPath)...)
 
 	return allWarnings, allErrs
@@ -484,6 +513,7 @@ func (webhook *Cluster) validateClusterVersionUpdate(ctx context.Context, fldPat
 	}
 
 	// Version could only be increased.
+	// RULE VER-10: a topology version change cannot decrease the version (pre-releases and build tags ignored).
 	if inVersion.NE(semver.Version{}) && oldVersion.NE(semver.Version{}) && version.Compare(inVersion, oldVersion, version.WithoutPreReleases()) < 0 {
 		return field.Invalid(
 			fldPath,
@@ -492,6 +522,7 @@ func (webhook *Cluster) validateClusterVersionUpdate(ctx context.Context, fldPat
 		)
 	}
 
+	// RULE VER-11: a topology version change cannot increase the minor version by 2 or more.
 	if shouldValidateCeiling {
 		// A +2 minor version upgrade is not allowed.
 		ceilVersion := semver.Version{
@@ -513,6 +544,7 @@ func (webhook *Cluster) validateClusterVersionUpdate(ctx context.Context, fldPat
 	// Note: the versions of the old Cluster are used, because they are the versions the
 	// MachineDeployments/MachinePools run while the control plane is upgraded.
 	if inVersion.NE(semver.Version{}) {
+		// RULE VER-12: a topology version change cannot exceed the version skew policy for the MachineDeployment/MachinePool versions of the old Cluster.
 		if workers := workersOutsideVersionSkew(oldCluster.Spec.Topology, inVersion); len(workers) > 0 {
 			return field.Invalid(
 				fldPath,
@@ -523,6 +555,7 @@ func (webhook *Cluster) validateClusterVersionUpdate(ctx context.Context, fldPat
 	}
 
 	// Cannot upgrade when lifecycle hooks are still being completed for the previous upgrade.
+	// RULE VER-13: a topology version change is rejected while the AfterClusterUpgrade hook is pending (new Cluster).
 	if hooks.IsPending(runtimehooksv1.AfterClusterUpgrade, newCluster) {
 		return field.Invalid(
 			fldPath,
@@ -533,6 +566,7 @@ func (webhook *Cluster) validateClusterVersionUpdate(ctx context.Context, fldPat
 
 	allErrs := []error{}
 	// minor version cannot be increased if control plane is upgrading or not yet on the current version
+	// RULE VER-14: a topology version change is rejected until the control plane and the MachineDeployments/MachinePools completed the previous upgrade.
 	if err := validateTopologyControlPlaneVersion(ctx, webhook.Client, oldCluster, oldVersion); err != nil {
 		allErrs = append(allErrs, err)
 	}
@@ -731,6 +765,7 @@ func validateTopologyRollout(topology clusterv1.Topology, fldPath *field.Path) f
 
 	for _, md := range topology.Workers.MachineDeployments {
 		fldPath := fldPath.Child("workers", "machineDeployments").Key(md.Name).Child("rollout")
+		// RULE TOPO-4: MachineDeployment rollout strategy values.
 		allErrs = append(allErrs, validateRolloutStrategy(fldPath.Child("strategy"), md.Rollout.Strategy.RollingUpdate.MaxUnavailable, md.Rollout.Strategy.RollingUpdate.MaxSurge)...)
 	}
 
@@ -740,6 +775,7 @@ func validateTopologyRollout(topology clusterv1.Topology, fldPath *field.Path) f
 func validateTopologyTaints(topology clusterv1.Topology, fldPath *field.Path) field.ErrorList {
 	var allErrs field.ErrorList //nolint:prealloc // Not all paths append
 
+	// RULE TOPO-5: control plane and MachineDeployment taints must be valid.
 	allErrs = append(allErrs, taints.ValidateMachineTaints(topology.ControlPlane.Taints, fldPath.Child("controlPlane", "taints"))...)
 
 	for _, md := range topology.Workers.MachineDeployments {
@@ -750,6 +786,7 @@ func validateTopologyTaints(topology clusterv1.Topology, fldPath *field.Path) fi
 
 	for _, mp := range topology.Workers.MachinePools {
 		fldPath := fldPath.Child("workers", "machinePools").Key(mp.Name).Child("taints")
+		// RULE TOPO-6: MachinePool taints are not supported.
 		allErrs = append(allErrs, validateMachinePoolTaints(mp.Taints, fldPath)...)
 	}
 
@@ -782,6 +819,7 @@ func validateTopologyWorkerVersionsFeatureGate(newCluster *clusterv1.Cluster, fl
 	}
 
 	var allErrs field.ErrorList
+	// RULE VER-3: MachineDeployment/MachinePool versions require the ClusterTopologyWorkerVersionPinning feature gate.
 	forbidden := fmt.Sprintf("can be set only if the %s feature flag is enabled", features.ClusterTopologyWorkerVersionPinning)
 	for _, md := range newCluster.Spec.Topology.Workers.MachineDeployments {
 		if md.Version != "" {
@@ -803,6 +841,7 @@ func validateWorkerVersion(workerVersion string, annotations map[string]string, 
 	}
 
 	var allErrs field.ErrorList
+	// RULE VER-4: a MachineDeployment/MachinePool version must start with v and be a strict semantic version; an unparsable version skips VER-5.
 	if !strings.HasPrefix(workerVersion, "v") {
 		allErrs = append(allErrs, field.Invalid(fldPath, workerVersion, "must start with v"))
 	}
@@ -821,6 +860,7 @@ func validateWorkerVersion(workerVersion string, annotations map[string]string, 
 	// Note: pre-releases are compared too, so that a worker never runs a newer version than the
 	// control plane, as required by the Kubernetes version skew policy.
 	// Note: an unparsable topology version is already reported for spec.topology.version.
+	// RULE VER-5: a MachineDeployment/MachinePool version is not greater than the topology version and within the version skew policy.
 	if topologySemVer, err := semver.Parse(strings.TrimPrefix(topologyVersion, "v")); err == nil {
 		switch {
 		case version.Compare(workerSemVer, topologySemVer, version.WithBuildTags()) == 1:
@@ -834,6 +874,7 @@ func validateWorkerVersion(workerVersion string, annotations map[string]string, 
 
 	// A MachineDeployment/MachinePool with its own version is excluded from the cluster-level upgrade
 	// sequence, so the annotations controlling that sequence would have no effect and are likely a mistake.
+	// RULE VER-6: a MachineDeployment/MachinePool version cannot be set together with the defer-upgrade or hold-upgrade-sequence annotation.
 	for _, annotation := range []string{clusterv1.ClusterTopologyDeferUpgradeAnnotation, clusterv1.ClusterTopologyHoldUpgradeSequenceAnnotation} {
 		if _, ok := annotations[annotation]; ok {
 			allErrs = append(allErrs, field.Invalid(fldPath, workerVersion, fmt.Sprintf("cannot be set together with the %s annotation", annotation)))
@@ -851,6 +892,7 @@ func (webhook *Cluster) validateTopologyWorkerVersionsUpdate(ctx context.Context
 	// If the feature gate is disabled every version is rejected by validateTopologyWorkerVersionsFeatureGate,
 	// so the only valid change is unsetting a version. It is always allowed, otherwise a version
 	// behind Cluster.spec.topology.version could never be removed.
+	// RULE VER-15, VER-16: skipped if the ClusterTopologyWorkerVersionPinning feature gate is disabled.
 	if !features.Gates.Enabled(features.ClusterTopologyWorkerVersionPinning) {
 		return nil
 	}
@@ -870,11 +912,13 @@ func (webhook *Cluster) validateTopologyWorkerVersionsUpdate(ctx context.Context
 		// Like Cluster.spec.topology.version, a version can be set only while the Cluster is not
 		// completing a previous upgrade. This also ensures that the version of the control plane is
 		// the version it runs, not the target of an upgrade.
+		// RULE VER-15: setting or changing a MachineDeployment/MachinePool version requires the previous upgrade to be completed (on the old Cluster, see validateClusterUpgradeCompleted).
 		if err := webhook.validateClusterUpgradeCompleted(ctx, oldCluster); err != nil {
 			return field.ErrorList{field.Forbidden(fldPath.Child("workers"), fmt.Sprintf("MachineDeployment/MachinePool versions cannot be changed: %v", err))}
 		}
 
 		var err error
+		// RULE VER-15: then the control plane version is read.
 		controlPlaneVersion, err = getControlPlaneVersion(ctx, webhook.Client, oldCluster)
 		if err != nil {
 			return field.ErrorList{field.InternalError(fldPath.Child("workers"), pkgerrors.Wrap(err, "failed to validate MachineDeployment/MachinePool versions"))}
@@ -885,6 +929,7 @@ func (webhook *Cluster) validateTopologyWorkerVersionsUpdate(ctx context.Context
 	// they are upgrading, nor before they run it, and that setting a version for the first time never
 	// downgrades them.
 	// Note: same as above, if they cannot be read the change is rejected.
+	// RULE VER-16: the MachineDeployments/MachinePools whose version changes are read.
 	mdStates, mpStates, err := webhook.currentWorkerStates(ctx, oldCluster, changes)
 	if err != nil {
 		return field.ErrorList{field.InternalError(fldPath.Child("workers"), pkgerrors.Wrap(err, "failed to validate MachineDeployment/MachinePool versions"))}
@@ -900,6 +945,7 @@ func (webhook *Cluster) validateTopologyWorkerVersionsUpdate(ctx context.Context
 		if ok {
 			currentState = &state
 		}
+		// RULE VER-16: per changed MachineDeployment/MachinePool version, see validateWorkerVersionUpdate.
 		allErrs = append(allErrs, validateWorkerVersionUpdate(change, controlPlaneVersion, currentState, newCluster.Spec.Topology.Version)...)
 	}
 
@@ -918,6 +964,7 @@ func (webhook *Cluster) validateClusterUpgradeCompleted(ctx context.Context, clu
 	if err := validateTopologyControlPlaneVersion(ctx, webhook.Client, cluster, topologyVersion); err != nil {
 		allErrs = append(allErrs, err)
 	}
+	// RULE VER-15: the AfterClusterUpgrade hook is checked on the old Cluster.
 	if hooks.IsPending(runtimehooksv1.AfterClusterUpgrade, cluster) {
 		allErrs = append(allErrs, fmt.Errorf("the %q hook is still blocking", runtimecatalog.HookName(runtimehooksv1.AfterClusterUpgrade)))
 	}
@@ -1072,6 +1119,7 @@ func validateWorkerVersionUpdate(change workerVersionChange, controlPlaneVersion
 	// only safe once it is already at the version the Cluster manages it to.
 	// Note: setting a version is already rejected while any MachineDeployment/MachinePool is upgrading,
 	// see validateClusterUpgradeCompleted.
+	// RULE VER-16: unset: not while upgrading, only if equal to the topology version and only once it is running it.
 	if change.newVersion == "" {
 		if currentState != nil && currentState.upgrading {
 			return field.ErrorList{field.Invalid(change.fldPath, change.newVersion,
@@ -1101,6 +1149,7 @@ func validateWorkerVersionUpdate(change workerVersionChange, controlPlaneVersion
 	}
 
 	var allErrs field.ErrorList
+	// RULE VER-16: set or changed: not lower than the old version, the first version not lower than the running version.
 	if change.oldVersion != "" {
 		oldVersion, err := semver.ParseTolerant(change.oldVersion)
 		if err != nil {
@@ -1125,6 +1174,7 @@ func validateWorkerVersionUpdate(change workerVersionChange, controlPlaneVersion
 		}
 	}
 
+	// RULE VER-16: not greater than the control plane version and within its skew.
 	if controlPlaneVersion != nil {
 		switch {
 		case version.Compare(newVersion, *controlPlaneVersion, version.WithBuildTags()) == 1:
@@ -1228,16 +1278,19 @@ func validateMachineHealthChecks(mhcProgramCache cache.Cache[cel.ProgramEntry], 
 	// Validate ControlPlane MachineHealthCheck if defined.
 	if cluster.Spec.Topology.ControlPlane.HealthCheck.IsDefined() {
 		// Ensure ControlPlane does not define a MachineHealthCheck if the ClusterClass does not define MachineInfrastructure.
+		// RULE MHC-1: a control plane health check requires spec.controlPlane.machineInfrastructure in the ClusterClass.
 		if clusterClass != nil && !clusterClass.Spec.ControlPlane.MachineInfrastructure.IsDefined() {
 			allErrs = append(allErrs, field.Forbidden(
 				fldPath,
 				"can be only set if spec.controlPlane.machineInfrastructure is set in ClusterClass",
 			))
 		}
+		// RULE MHC-2: control plane health check values.
 		allErrs = append(allErrs, validateMachineHealthCheckNodeStartupTimeoutSeconds(fldPath, cluster.Spec.Topology.ControlPlane.HealthCheck.Checks.NodeStartupTimeoutSeconds)...)
 		allErrs = append(allErrs, validateMachineHealthCheckUnhealthyExpressions(mhcProgramCache, fldPath,
 			cluster.Spec.Topology.ControlPlane.HealthCheck.Checks.UnhealthyExpressions)...)
 		allErrs = append(allErrs, validateMachineHealthCheckUnhealthyLessThanOrEqualTo(fldPath, cluster.Spec.Topology.ControlPlane.HealthCheck.Remediation.TriggerIf.UnhealthyLessThanOrEqualTo)...)
+		// RULE MHC-6: a control plane health check with enabled: false and other values set (warning).
 		if cluster.Spec.Topology.ControlPlane.HealthCheck.Enabled != nil && !*cluster.Spec.Topology.ControlPlane.HealthCheck.Enabled {
 			allWarnings = append(allWarnings, fmt.Sprintf("%s: checks and remediation are ignored while enabled is false", fldPath))
 		}
@@ -1248,6 +1301,7 @@ func validateMachineHealthChecks(mhcProgramCache cache.Cache[cel.ProgramEntry], 
 	// (One of these definitions will be used in the controller to create the MachineHealthCheck)
 
 	// Check if the machineHealthCheck is explicitly enabled in the ControlPlaneTopology.
+	// RULE MHC-3: enabled: true requires a control plane health check in the topology or in the ClusterClass.
 	if cluster.Spec.Topology.ControlPlane.HealthCheck.Enabled != nil && *cluster.Spec.Topology.ControlPlane.HealthCheck.Enabled {
 		// Ensure the MHC is defined in at least one of the ControlPlaneTopology of the Cluster or the ControlPlaneClass of the ClusterClass.
 		if !cluster.Spec.Topology.ControlPlane.HealthCheck.IsDefined() && clusterClass != nil && !clusterClass.Spec.ControlPlane.HealthCheck.IsDefined() {
@@ -1264,11 +1318,13 @@ func validateMachineHealthChecks(mhcProgramCache cache.Cache[cel.ProgramEntry], 
 
 		// Validate the MachineDeployment MachineHealthCheck if defined.
 		if md.HealthCheck.IsDefined() {
+			// RULE MHC-4: MachineDeployment health check values.
 			allErrs = append(allErrs, validateMachineHealthCheckNodeStartupTimeoutSeconds(fldPath, md.HealthCheck.Checks.NodeStartupTimeoutSeconds)...)
 			allErrs = append(allErrs, validateMachineHealthCheckUnhealthyExpressions(mhcProgramCache, fldPath,
 				md.HealthCheck.Checks.UnhealthyExpressions)...)
 			allErrs = append(allErrs, validateMachineHealthCheckUnhealthyLessThanOrEqualTo(fldPath, md.HealthCheck.Remediation.TriggerIf.UnhealthyLessThanOrEqualTo)...)
 			allErrs = append(allErrs, validateRemediationMaxInFlight(fldPath.Child("remediation"), md.HealthCheck.Remediation.MaxInFlight)...)
+			// RULE MHC-6: a MachineDeployment health check with enabled: false and other values set (warning).
 			if md.HealthCheck.Enabled != nil && !*md.HealthCheck.Enabled {
 				allWarnings = append(allWarnings, fmt.Sprintf("%s: checks and remediation are ignored while enabled is false", fldPath))
 			}
@@ -1281,6 +1337,7 @@ func validateMachineHealthChecks(mhcProgramCache cache.Cache[cel.ProgramEntry], 
 			mdClass := machineDeploymentClassOfName(clusterClass, md.Class)
 			if mdClass != nil { // Note: we skip handling the nil case here as it is already handled in previous validations.
 				// Check if the machineHealthCheck is explicitly enabled in the machineDeploymentTopology.
+				// RULE MHC-5: enabled: true requires a MachineDeployment health check in the topology or in its MachineDeploymentClass.
 				if md.HealthCheck.Enabled != nil && *md.HealthCheck.Enabled {
 					// Ensure the MHC is defined in at least one of the MachineDeploymentTopology of the Cluster or the MachineDeploymentClass of the ClusterClass.
 					if !md.HealthCheck.IsDefined() && !mdClass.HealthCheck.IsDefined() {
@@ -1312,6 +1369,7 @@ func machineDeploymentClassOfName(clusterClass *clusterv1.ClusterClass, name str
 // validateCIDRBlocks ensures the passed CIDR is valid.
 func validateCIDRBlocks(fldPath *field.Path, cidrs []string) field.ErrorList {
 	var allErrs field.ErrorList
+	// RULE SPEC-5: each CIDR block must be valid.
 	for i, cidr := range cidrs {
 		if _, _, err := net.ParseCIDR(cidr); err != nil {
 			allErrs = append(allErrs, field.Invalid(
@@ -1483,6 +1541,7 @@ func ValidateClusterForClusterClass(cluster *clusterv1.Cluster, clusterClass *cl
 	}
 
 	// If the ClusterClass defines a list of versions, check the versions are one of them.
+	// RULE VER-2: if the ClusterClass defines kubernetesVersions, the topology and MachineDeployment/MachinePool versions must be one of them.
 	if len(clusterClass.Spec.KubernetesVersions) > 0 {
 		versions := sets.New(clusterClass.Spec.KubernetesVersions...)
 		if !versions.Has(cluster.Spec.Topology.Version) {
@@ -1512,8 +1571,10 @@ func ValidateClusterForClusterClass(cluster *clusterv1.Cluster, clusterClass *cl
 		}
 	}
 
+	// RULE CLASS-3: MachineDeployment topologies: name set and unique, class defined in the ClusterClass.
 	allErrs = append(allErrs, check.MachineDeploymentTopologiesAreValidAndDefinedInClusterClass(cluster, clusterClass)...)
 
+	// RULE CLASS-4: MachinePool topologies: name set and unique, class defined in the ClusterClass.
 	allErrs = append(allErrs, check.MachinePoolTopologiesAreValidAndDefinedInClusterClass(cluster, clusterClass)...)
 
 	return allErrs
@@ -1523,6 +1584,7 @@ func ValidateClusterForClusterClass(cluster *clusterv1.Cluster, clusterClass *cl
 // In any other case it will return an error.
 func (webhook *Cluster) validateClusterClassExistsAndIsReconciled(ctx context.Context, newCluster *clusterv1.Cluster) (*clusterv1.ClusterClass, admission.Warnings, error) {
 	var allWarnings admission.Warnings
+	// RULE CLASS-2: not found or not reconciled: warning; read error: error (the warning is dropped by validateTopology).
 	clusterClass, clusterClassNotReconciled, clusterClassNotFound, err := webhook.pollClusterClassForCluster(ctx, newCluster)
 	// Add a warning if the Class does not exist or if it has not been successfully reconciled.
 	switch {
@@ -1599,6 +1661,7 @@ func clusterClassIsReconciled(clusterClass *clusterv1.ClusterClass) bool {
 
 func validateTopologyMetadata(topology clusterv1.Topology, fldPath *field.Path) field.ErrorList {
 	var allErrs field.ErrorList //nolint:prealloc // Not all paths append
+	// RULE TOPO-3: control plane, MachineDeployment and MachinePool metadata must have valid labels and annotations.
 	allErrs = append(allErrs, validationutil.ValidateObjectMeta(topology.ControlPlane.Metadata, fldPath.Child("controlPlane", "metadata"))...)
 	for _, md := range topology.Workers.MachineDeployments {
 		allErrs = append(allErrs, validationutil.ValidateObjectMeta(md.Metadata,
@@ -1628,6 +1691,7 @@ func validateAutoscalerAnnotationsForCluster(cluster *clusterv1.Cluster, cluster
 		if mdt.Replicas == nil {
 			continue
 		}
+		// RULE AUTOSCALER-1: replicas cannot be set together with autoscaler min/max size annotations in the MachineDeployment topology.
 		for k := range mdt.Metadata.Annotations {
 			if k == clusterv1.AutoscalerMinSizeAnnotation || k == clusterv1.AutoscalerMaxSizeAnnotation {
 				allErrs = append(
@@ -1648,6 +1712,7 @@ func validateAutoscalerAnnotationsForCluster(cluster *clusterv1.Cluster, cluster
 		if clusterClass == nil {
 			continue
 		}
+		// RULE AUTOSCALER-2: replicas cannot be set if the MachineDeploymentClass has autoscaler min/max size annotations.
 		for _, mdc := range clusterClass.Spec.Workers.MachineDeployments {
 			if mdc.Class != mdt.Class {
 				continue
