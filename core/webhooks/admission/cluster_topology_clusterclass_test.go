@@ -75,16 +75,11 @@ func TestClusterWebhookClusterClass(t *testing.T) {
 		},
 		{
 			// The version is invalid, but the topology is not validated if the ClusterClass can't be read.
-			// TODO(cluster-webhook-refactor): Changes with the refactor: only the internal error is returned, the topology is not validated.
 			name:             "CLASS-2: reject if the ClusterClass can't be read",
 			cluster:          newTopologyCluster("not-a-version"),
 			objects:          []client.Object{newClusterClass("class1")},
 			interceptorFuncs: failGet("class1"),
-			wantErrs: []string{
-				`spec.topology.version: Invalid value: "not-a-version": must start with v`,
-				`spec.topology.version: Invalid value: "not-a-version": version must be a valid semantic version`,
-				`spec.topology.classRef: Internal error: connection error`,
-			},
+			wantErrs:         []string{`spec.topology.classRef: Internal error: connection error`},
 		},
 		{
 			name:             "CLASS-2: reject an update if the new ClusterClass can't be read, without a warning",

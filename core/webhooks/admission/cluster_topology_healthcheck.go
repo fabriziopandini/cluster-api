@@ -107,3 +107,14 @@ func validateClusterTopologyHealthChecks(mhcProgramCache cache.Cache[cel.Program
 
 	return allWarnings, allErrs
 }
+
+// machineDeploymentClassOfName find a MachineDeploymentClass of the given name in the provided ClusterClass.
+// Returns nil if it can not find one.
+func machineDeploymentClassOfName(clusterClass *clusterv1.ClusterClass, name string) *clusterv1.MachineDeploymentClass {
+	for _, mdClass := range clusterClass.Spec.Workers.MachineDeployments {
+		if mdClass.Class == name {
+			return &mdClass
+		}
+	}
+	return nil
+}

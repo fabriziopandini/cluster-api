@@ -646,6 +646,28 @@ func validateClusterTopologyWorkerVersion(w workerVersion, inputs workersVersion
 	return allErrs
 }
 
+// maxWorkerMinorVersionSkew is the number of minor versions a worker (kubelet) is allowed to lag
+// behind the control plane (kube-apiserver).
+// See https://kubernetes.io/releases/version-skew-policy/#kubelet
+const maxWorkerMinorVersionSkew = uint64(3)
+
+// workerVersionSkewSupported returns true if worker conforms to the Kubernetes version skew policy
+// relative to controlPlane: it must be of the same major version, must not be on a newer minor
+// version than the control plane, and must not be more than maxWorkerMinorVersionSkew minor
+// versions older.
+func workerVersionSkewSupported(controlPlane, worker semver.Version) bool {
+	if worker.Major != controlPlane.Major {
+		return false
+	}
+	if worker.Minor > controlPlane.Minor {
+		return false
+	}
+	// Note: the check above guarantees worker.Minor <= controlPlane.Minor, which is what keeps this
+	// unsigned subtraction from underflowing when the control plane minor version is lower than the
+	// tolerated skew. Do not reorder or drop it.
+	return controlPlane.Minor-worker.Minor <= maxWorkerMinorVersionSkew
+}
+
 // clusterTopologyWorkersOutsideVersionSkew returns the MachineDeployments/MachinePools of the old Cluster whose version
 // does not conform to the Kubernetes version skew policy with the given control plane version.
 func clusterTopologyWorkersOutsideVersionSkew(workers []workerVersion, controlPlaneVersion semver.Version) []string {

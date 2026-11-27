@@ -18,6 +18,7 @@ package admission
 
 import (
 	"fmt"
+	"net"
 
 	"k8s.io/apimachinery/pkg/api/validate/content"
 	"k8s.io/apimachinery/pkg/util/validation/field"
@@ -53,5 +54,19 @@ func validateClusterSpec(oldCluster, newCluster *clusterv1.Cluster) field.ErrorL
 		allErrs = append(allErrs, field.Forbidden(specPath.Child("topology"), "cannot be removed from an existing Cluster"))
 	}
 
+	return allErrs
+}
+
+// validateCIDRBlocks ensures the passed CIDR is valid (SPEC-5).
+func validateCIDRBlocks(fldPath *field.Path, cidrs []string) field.ErrorList {
+	var allErrs field.ErrorList
+	for i, cidr := range cidrs {
+		if _, _, err := net.ParseCIDR(cidr); err != nil {
+			allErrs = append(allErrs, field.Invalid(
+				fldPath.Index(i),
+				cidr,
+				err.Error()))
+		}
+	}
 	return allErrs
 }
