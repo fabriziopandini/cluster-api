@@ -19,12 +19,42 @@ package admission
 import (
 	"testing"
 
+	"github.com/blang/semver/v4"
+	. "github.com/onsi/gomega"
 	pkgerrors "github.com/pkg/errors"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	"sigs.k8s.io/cluster-api/util/test/builder"
 )
+
+func Test_workerVersionSkewSupported(t *testing.T) {
+	tests := []struct {
+		name         string
+		controlPlane string
+		worker       string
+		want         bool
+	}{
+		{name: "same version", controlPlane: "v1.32.0", worker: "v1.32.0", want: true},
+		{name: "worker one minor older", controlPlane: "v1.32.0", worker: "v1.31.5", want: true},
+		{name: "worker three minors older", controlPlane: "v1.32.0", worker: "v1.29.0", want: true},
+		{name: "worker four minors older", controlPlane: "v1.32.0", worker: "v1.28.0", want: false},
+		{name: "worker newer minor", controlPlane: "v1.32.0", worker: "v1.33.0", want: false},
+		{name: "worker newer patch is allowed", controlPlane: "v1.32.0", worker: "v1.32.1", want: true},
+		{name: "worker newer major", controlPlane: "v1.32.0", worker: "v2.0.0", want: false},
+		{name: "worker older major", controlPlane: "v2.0.0", worker: "v1.32.0", want: false},
+		// Control plane minor lower than the tolerated skew must not underflow.
+		{name: "low control plane minor", controlPlane: "v1.2.0", worker: "v1.1.0", want: true},
+		{name: "low control plane minor, worker at zero", controlPlane: "v1.2.0", worker: "v1.0.0", want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			g := NewWithT(t)
+
+			g.Expect(workerVersionSkewSupported(semver.MustParse(tt.controlPlane[1:]), semver.MustParse(tt.worker[1:]))).To(Equal(tt.want))
+		})
+	}
+}
 
 func TestClusterWebhookTopologyVersion(t *testing.T) {
 	runClusterWebhookTests(t, []clusterWebhookTest{
@@ -84,6 +114,20 @@ func TestClusterWebhookTopologyVersion(t *testing.T) {
 			},
 			wantErrs: []string{
 				`spec.topology.version: Invalid value: "v1.30.2": version must match one of the versions defined in the ClusterClass`,
+			},
+		},
+		{
+			// Note: VER-2 is the first of the rules on Cluster.spec.topology.version that are checked in order, so the
+			// decrease (VER-10) is not reported.
+			name:       "VER-2: reject a downgrade to a version not defined in the ClusterClass with only the VER-2 error",
+			oldCluster: newTopologyCluster("v1.30.1"),
+			cluster:    newTopologyCluster("v1.29.9"),
+			objects: []client.Object{
+				newClusterClass("class1", withKubernetesVersions("v1.30.0", "v1.30.1", "v1.31.0")),
+				newControlPlane("v1.30.1", "v1.30.1"),
+			},
+			wantErrs: []string{
+				`spec.topology.version: Invalid value: "v1.29.9": version must match one of the versions defined in the ClusterClass`,
 			},
 		},
 		{
@@ -237,27 +281,23 @@ func TestClusterWebhookTopologyVersion(t *testing.T) {
 			wantErrs: []string{`metadata.annotations.topology.cluster.x-k8s.io/upgrade-concurrency: Invalid value: "0": value cannot be less than 1`},
 		},
 		{
-			// Note: the error is reported twice, by VER-1 and VER-8.
-			// TODO(cluster-webhook-refactor): Changes with the refactor: the error is reported once, by VER-1, and the version change rules are skipped.
-			name:       "VER-8: reject an update to a version that is not a strict semantic version",
+			// Note: the error is reported once, by VER-1, and the version change rules are skipped.
+			name:       "VER-1: reject an update to a version that is not a strict semantic version",
 			oldCluster: newTopologyCluster("v1.30.0"),
 			cluster:    newTopologyCluster("v1.30"),
 			objects:    []client.Object{newClusterClass("class1"), newControlPlane("v1.30.0", "v1.30.0")},
 			wantErrs: []string{
 				`spec.topology.version: Invalid value: "v1.30": version must be a valid semantic version`,
-				`spec.topology.version: Invalid value: "v1.30": version must be a valid semantic version`,
 			},
 		},
 		{
-			// Note: the version change rules compare the new version with the zero version.
-			// TODO(cluster-webhook-refactor): Changes with the refactor: the version change rules are skipped.
+			// Note: the version change rules are skipped.
 			name:       "VER-8: reject an update from a version that is not a strict semantic version",
 			oldCluster: newTopologyCluster("v1.30"),
 			cluster:    newTopologyCluster("v1.30.0"),
 			objects:    []client.Object{newClusterClass("class1")},
 			wantErrs: []string{
 				`spec.topology.version: Invalid value: "v1.30": old version must be a valid semantic version`,
-				`spec.topology.version: Invalid value: "v1.30.0": version cannot be increased from "0.0.0" to "1.30.0"`,
 			},
 		},
 		{
@@ -307,20 +347,22 @@ func TestClusterWebhookTopologyVersion(t *testing.T) {
 			},
 		},
 		{
-			// Note: Unlike MachineDeployment/MachinePool versions (VER-5, VER-16), pre-releases are ignored.
-			// TODO(cluster-webhook-refactor): Changes with the refactor: pre-releases are compared, decreasing the pre-release is rejected.
-			name:       "VER-10: accept decreasing the pre-release",
+			name:       "VER-10: reject decreasing the pre-release",
 			oldCluster: newTopologyCluster("v1.30.0-rc.2"),
 			cluster:    newTopologyCluster("v1.30.0-rc.1"),
 			objects:    []client.Object{newClusterClass("class1"), newControlPlane("v1.30.0-rc.2", "v1.30.0-rc.2")},
+			wantErrs: []string{
+				`spec.topology.version: Invalid value: "v1.30.0-rc.1": version cannot be decreased from "1.30.0-rc.2" to "1.30.0-rc.1"`,
+			},
 		},
 		{
-			// Note: Unlike MachineDeployment/MachinePool versions (VER-5, VER-16), build tags are ignored.
-			// TODO(cluster-webhook-refactor): Changes with the refactor: build tags are compared, decreasing the build tag is rejected.
-			name:       "VER-10: accept decreasing the build tag",
+			name:       "VER-10: reject decreasing the build tag",
 			oldCluster: newTopologyCluster("v1.30.0+build.2"),
 			cluster:    newTopologyCluster("v1.30.0+build.1"),
 			objects:    []client.Object{newClusterClass("class1"), newControlPlane("v1.30.0+build.2", "v1.30.0+build.2")},
+			wantErrs: []string{
+				`spec.topology.version: Invalid value: "v1.30.0+build.1": version cannot be decreased from "1.30.0+build.2" to "1.30.0+build.1"`,
+			},
 		},
 		{
 			name:       "VER-10: accept changing to a build tag that can't be compared",
@@ -329,12 +371,13 @@ func TestClusterWebhookTopologyVersion(t *testing.T) {
 			objects:    []client.Object{newClusterClass("class1"), newControlPlane("v1.30.0+ANCBG0", "v1.30.0+ANCBG0")},
 		},
 		{
-			// Pre-releases are ignored when checking that the version doesn't decrease.
-			// TODO(cluster-webhook-refactor): Changes with the refactor: pre-releases are compared, changing to a pre-release of the same version is rejected.
-			name:       "VER-10: accept changing the version to a pre-release of the same version",
+			name:       "VER-10: reject changing the version to a pre-release of the same version",
 			oldCluster: newTopologyCluster("v1.30.0"),
 			cluster:    newTopologyCluster("v1.30.0-rc.1"),
 			objects:    []client.Object{newClusterClass("class1"), newControlPlane("v1.30.0", "v1.30.0")},
+			wantErrs: []string{
+				`spec.topology.version: Invalid value: "v1.30.0-rc.1": version cannot be decreased from "1.30.0" to "1.30.0-rc.1"`,
+			},
 		},
 		{
 			name:       "VER-10: accept increasing the pre-release",
@@ -634,18 +677,14 @@ func TestClusterWebhookTopologyVersion(t *testing.T) {
 			},
 		},
 		{
-			// Note: the version change rules compare the new version with the zero version, and the MachineDeployment
-			// version change rules read the control plane.
-			// TODO(cluster-webhook-refactor): Changes with the refactor: the version change rules, including the MachineDeployment ones, are skipped.
-			name:         "VER-8: reject an update with a MachineDeployment version from a version that is not a strict semantic version",
+			// The control plane doesn't exist, but the MachineDeployment version change rules are skipped.
+			name:         "VER-8: skip the MachineDeployment version change rules if the old version is not a strict semantic version",
 			featureGates: withWorkerVersionPinning,
 			oldCluster:   newTopologyCluster("v1.30", withMachineDeployments(machineDeploymentTopology("md-0", ""))),
 			cluster:      newTopologyCluster("v1.30.0", withMachineDeployments(machineDeploymentTopology("md-0", "v1.30.0"))),
 			objects:      []client.Object{newClusterClass("class1")},
 			wantErrs: []string{
 				`spec.topology.version: Invalid value: "v1.30": old version must be a valid semantic version`,
-				`spec.topology.version: Invalid value: "v1.30.0": version cannot be increased from "0.0.0" to "1.30.0"`,
-				`spec.topology.workers: Forbidden: MachineDeployment/MachinePool versions cannot be changed: failed to check if control plane is upgrading: failed to get control plane object: failed to retrieve GenericControlPlane ns/cluster1-cp: genericcontrolplanes.controlplane.cluster.x-k8s.io "cluster1-cp" not found`,
 			},
 		},
 		{
@@ -661,16 +700,13 @@ func TestClusterWebhookTopologyVersion(t *testing.T) {
 			},
 		},
 		{
-			// Note: the version change rules parse the version tolerantly.
-			// TODO(cluster-webhook-refactor): Changes with the refactor: the version change rules are skipped for an invalid version.
-			name:         "VER-4: reject an update to a MachineDeployment version that is not a strict semantic version",
+			name:         "VER-4: skip the version change rules for a MachineDeployment version that is not a strict semantic version",
 			featureGates: withWorkerVersionPinning,
 			oldCluster:   newTopologyCluster("v1.30.0", withMachineDeployments(machineDeploymentTopology("md-0", ""))),
 			cluster:      newTopologyCluster("v1.30.0", withMachineDeployments(machineDeploymentTopology("md-0", "v1.29"))),
 			objects:      []client.Object{newClusterClass("class1"), newControlPlane("v1.30.0", "v1.30.0"), newMachineDeployment("md-0", "v1.30.0")},
 			wantErrs: []string{
 				`spec.topology.workers.machineDeployments[md-0].version: Invalid value: "v1.29": version must be a valid semantic version`,
-				`spec.topology.workers.machineDeployments[md-0].version: Invalid value: "v1.29": version cannot be lower than the version currently running "v1.30.0"`,
 			},
 		},
 		{
@@ -737,12 +773,11 @@ func TestClusterWebhookTopologyVersion(t *testing.T) {
 			},
 		},
 		{
-			// Note: the hook is checked on the old Cluster, while VER-13 checks it on the new Cluster.
-			// TODO(cluster-webhook-refactor): Changes with the refactor: the hook is checked on the new Cluster, like VER-13.
+			// Note: the hook is checked on the new Cluster, like VER-13.
 			name:         "VER-15: reject setting a MachineDeployment version while the AfterClusterUpgrade hook is pending",
 			featureGates: withWorkerVersionPinning,
-			oldCluster:   newTopologyCluster("v1.30.0", withMachineDeployments(machineDeploymentTopology("md-0", "")), withPendingAfterClusterUpgradeHook),
-			cluster:      newTopologyCluster("v1.30.0", withMachineDeployments(machineDeploymentTopology("md-0", "v1.30.0"))),
+			oldCluster:   newTopologyCluster("v1.30.0", withMachineDeployments(machineDeploymentTopology("md-0", ""))),
+			cluster:      newTopologyCluster("v1.30.0", withMachineDeployments(machineDeploymentTopology("md-0", "v1.30.0")), withPendingAfterClusterUpgradeHook),
 			objects:      []client.Object{newClusterClass("class1"), newControlPlane("v1.30.0", "v1.30.0")},
 			wantErrs: []string{
 				`spec.topology.workers: Forbidden: MachineDeployment/MachinePool versions cannot be changed: the "AfterClusterUpgrade" hook is still blocking`,

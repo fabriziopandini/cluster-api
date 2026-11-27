@@ -274,7 +274,7 @@ func (webhook *ClusterClass) validateKubernetesVersionsOfClusters(clusters []clu
 
 		// Same for the versions used by MachineDeployments/MachinePools. Without this a version
 		// could be removed here, and from then on every update to that Cluster would be rejected
-		// by ValidateClusterForClusterClass.
+		// by the Cluster webhook (VER-2, see validateClusterTopologyWorkerVersion).
 		for _, md := range c.Spec.Topology.Workers.MachineDeployments {
 			if md.Version != "" && !kubernetesVersions.Has(md.Version) {
 				allErrs = append(allErrs, field.Forbidden(field.NewPath("spec", "kubernetesVersions"),
@@ -573,7 +573,7 @@ func validateTaints(clusterClass *clusterv1.ClusterClass) field.ErrorList {
 func validateAutoscalerAnnotationsForClusterClass(clusters []clusterv1.Cluster, newClusterClass *clusterv1.ClusterClass) field.ErrorList {
 	var allErrs field.ErrorList //nolint:prealloc // Not all paths append
 	for _, c := range clusters {
-		allErrs = append(allErrs, validateAutoscalerAnnotationsForCluster(&c, newClusterClass)...)
+		allErrs = append(allErrs, validateClusterTopologyAutoscaler(&c, newClusterClass, field.NewPath("spec", "topology"))...)
 	}
 	return allErrs
 }

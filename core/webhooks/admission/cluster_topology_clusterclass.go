@@ -20,13 +20,17 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"time"
 
 	pkgerrors "github.com/pkg/errors"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/util/validation/field"
+	"k8s.io/apimachinery/pkg/util/wait"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	"sigs.k8s.io/cluster-api/internal/topology/check"
+	"sigs.k8s.io/cluster-api/util/conditions"
 )
 
 // getClusterClass returns the ClusterClass of the Cluster, or nil if it doesn't exist (CLASS-1, CLASS-2).
@@ -94,4 +98,51 @@ func (webhook *Cluster) validateClusterTopologyClassRef(ctx context.Context, pre
 	}
 
 	return append(allErrs, check.ClusterClassesAreCompatible(oldClusterClass, clusterClass)...)
+}
+
+// pollClusterClassForCluster will retry getting the ClusterClass referenced in the Cluster for two seconds.
+func (webhook *Cluster) pollClusterClassForCluster(ctx context.Context, cluster *clusterv1.Cluster) (_ *clusterv1.ClusterClass, clusterClassNotReconciled, clusterClassNotFound bool, _ error) {
+	var errClusterClassNotReconciled = pkgerrors.New("ClusterClass is not successfully reconciled")
+
+	clusterClass := &clusterv1.ClusterClass{}
+	var clusterClassPollErr error
+	_ = wait.PollUntilContextTimeout(ctx, 200*time.Millisecond, 2*time.Second, true, func(ctx context.Context) (bool, error) {
+		if clusterClassPollErr = webhook.Client.Get(ctx, cluster.GetClassKey(), clusterClass); clusterClassPollErr != nil {
+			return false, nil //nolint:nilerr
+		}
+
+		if !clusterClassIsReconciled(clusterClass) {
+			clusterClassPollErr = errClusterClassNotReconciled
+			return false, nil
+		}
+
+		clusterClassPollErr = nil
+		return true, nil
+	})
+	if clusterClassPollErr != nil {
+		if apierrors.IsNotFound(clusterClassPollErr) {
+			return nil, false, true, nil
+		}
+		if pkgerrors.Is(clusterClassPollErr, errClusterClassNotReconciled) {
+			// Return ClusterClass if we were able to get it and it's just not reconciled.
+			return clusterClass, true, false, nil
+		}
+		return nil, false, false, clusterClassPollErr
+	}
+	return clusterClass, false, false, nil
+}
+
+// clusterClassIsReconciled returns errClusterClassNotReconciled if the ClusterClass has not successfully reconciled or if the
+// ClusterClass variables have not been successfully reconciled.
+func clusterClassIsReconciled(clusterClass *clusterv1.ClusterClass) bool {
+	// If the clusterClass metadata generation does not match the status observed generation, the ClusterClass has not been successfully reconciled.
+	if clusterClass.Generation != clusterClass.Status.ObservedGeneration {
+		return false
+	}
+	// If the clusterClass does not have ClusterClassVariablesReconciled==True, the ClusterClass has not been successfully reconciled.
+	if !conditions.Has(clusterClass, clusterv1.ClusterClassVariablesReadyCondition) ||
+		conditions.IsFalse(clusterClass, clusterv1.ClusterClassVariablesReadyCondition) {
+		return false
+	}
+	return true
 }
