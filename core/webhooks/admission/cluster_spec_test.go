@@ -19,10 +19,12 @@ package admission
 import (
 	"strings"
 	"testing"
+
+	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 func TestClusterWebhookSpec(t *testing.T) {
-	runClusterWebhookTests(t, []clusterWebhookTest{
+	tests := []clusterWebhookTest{
 		{
 			name:    "SPEC-1: accept a name with -, _ and . characters",
 			cluster: newCluster("this-name_contains.non-alphanumerics", withControlPlaneRef),
@@ -51,21 +53,31 @@ func TestClusterWebhookSpec(t *testing.T) {
 			cluster: newCluster("cluster1", withInfrastructureRef),
 		},
 		{
+			name:    "SPEC-2: accept a Cluster with only controlPlaneRef",
+			cluster: newCluster("cluster1", withControlPlaneRef),
+		},
+		{
+			name:    "SPEC-2: accept a Cluster with only topology",
+			cluster: newTopologyCluster("v1.30.0"),
+			objects: []client.Object{newClusterClass("class1")},
+		},
+		{
 			name:       "SPEC-3: reject removing infrastructureRef",
 			oldCluster: newCluster("cluster1", withControlPlaneRef, withInfrastructureRef),
 			cluster:    newCluster("cluster1", withControlPlaneRef),
 			wantErrs:   []string{`spec.infrastructureRef: Forbidden: cannot be removed`},
 		},
 		{
-			name:       "SPEC-3: accept adding infrastructureRef",
-			oldCluster: newCluster("cluster1", withControlPlaneRef),
-			cluster:    newCluster("cluster1", withControlPlaneRef, withInfrastructureRef),
-		},
-		{
 			name:       "SPEC-4: reject removing controlPlaneRef",
 			oldCluster: newCluster("cluster1", withControlPlaneRef, withInfrastructureRef),
 			cluster:    newCluster("cluster1", withInfrastructureRef),
 			wantErrs:   []string{`spec.controlPlaneRef: Forbidden: cannot be removed`},
+		},
+		{
+			name:       "SPEC-3, SPEC-4: accept adding infrastructureRef and controlPlaneRef",
+			oldCluster: newTopologyCluster("v1.30.0"),
+			objects:    []client.Object{newClusterClass("class1")},
+			cluster:    newTopologyCluster("v1.30.0", withControlPlaneRef, withInfrastructureRef),
 		},
 		{
 			name: "SPEC-5: accept valid IPv4, IPv6 and dual-stack CIDR blocks",
@@ -91,5 +103,8 @@ func TestClusterWebhookSpec(t *testing.T) {
 			cluster:    newCluster("cluster1", withControlPlaneRef),
 			wantErrs:   []string{`spec.topology: Forbidden: cannot be removed from an existing Cluster`},
 		},
-	})
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, runClusterWebhookTest(tt))
+	}
 }

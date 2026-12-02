@@ -18,11 +18,11 @@ package admission
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
 
-	pkgerrors "github.com/pkg/errors"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 	"k8s.io/apimachinery/pkg/util/wait"
@@ -32,6 +32,52 @@ import (
 	"sigs.k8s.io/cluster-api/internal/topology/check"
 	"sigs.k8s.io/cluster-api/util/conditions"
 )
+
+// validateClusterTopologyClassRef validates the use of the ClusterClass (CLASS-1 to CLASS-7).
+// Note: On create, and when the ClusterClass doesn't exist, only the rules that don't need the ClusterClass run. On
+// update the ClusterClass must exist, while on create it is not required because the Cluster and its ClusterClass can
+// be created at the same time.
+// Note: The old ClusterClass is read here and not resolved as an input of validateClusterTopology, because no other
+// rule needs it.
+func (webhook *Cluster) validateClusterTopologyClassRef(ctx context.Context, oldCluster, newCluster *clusterv1.Cluster, clusterClass *clusterv1.ClusterClass, fldPath *field.Path) field.ErrorList {
+	var allErrs field.ErrorList
+	if clusterClass != nil {
+		allErrs = slices.Concat(
+			check.MachineDeploymentTopologiesAreValidAndDefinedInClusterClass(newCluster, clusterClass),
+			check.MachinePoolTopologiesAreValidAndDefinedInClusterClass(newCluster, clusterClass),
+		)
+	}
+
+	switch {
+	// If this is a create operation, return (rules comparing with the oldCluster class should not be run).
+	case oldCluster == nil:
+		return allErrs
+	// Cluster class must exist on update, otherwise it is not possible to check if the changes are safe.
+	case clusterClass == nil:
+		return append(allErrs, field.InternalError(fldPath.Child("classRef"), fmt.Errorf("ClusterClass %s not found", newCluster.GetClassKey())))
+	// If this is an update operation, and classRef has been set, return an error unless the `ClusterTopologyUnsafeUpdateClassNameAnnotation` is set.
+	case !oldCluster.Spec.Topology.IsDefined() || oldCluster.GetClassKey().Name == "":
+		if _, ok := newCluster.Annotations[clusterv1.ClusterTopologyUnsafeUpdateClassNameAnnotation]; ok {
+			return allErrs
+		}
+		return append(allErrs, field.Forbidden(fldPath.Child("classRef"),
+			"classRef cannot be set on an existing Cluster"))
+	// Cluster class is the same as before, return.
+	case oldCluster.GetClassKey() == newCluster.GetClassKey():
+		return allErrs
+	}
+
+	// Cluster class is changed.
+	// Read the oldClusterClass to perform compatibility checks.
+	// Note: The old ClusterClass doesn't need to be reconciled, so that a Cluster can be rebased away from a broken ClusterClass.
+	oldClusterClass := &clusterv1.ClusterClass{}
+	if err := webhook.Client.Get(ctx, oldCluster.GetClassKey(), oldClusterClass); err != nil {
+		return append(allErrs, field.Forbidden(fldPath.Child("classRef"),
+			fmt.Sprintf("valid ClusterClass with name %q could not be retrieved, change from class %[1]q to class %q cannot be validated. Error: %s", oldCluster.GetClassKey(), newCluster.GetClassKey(), err.Error())))
+	}
+
+	return append(allErrs, check.ClusterClassesAreCompatible(oldClusterClass, clusterClass)...)
+}
 
 // getClusterClass returns the ClusterClass of the Cluster, or nil if it doesn't exist (CLASS-1, CLASS-2).
 // It returns a warning if the ClusterClass doesn't exist or is not reconciled, and an error if the ClusterClass
@@ -44,6 +90,7 @@ func (webhook *Cluster) getClusterClass(ctx context.Context, cluster *clusterv1.
 	clusterClass, clusterClassNotReconciled, clusterClassNotFound, err := webhook.pollClusterClassForCluster(ctx, cluster)
 	switch {
 	case err != nil:
+		// Can't read the ClusterClass.
 		return nil, nil, field.ErrorList{field.InternalError(fldPath.Child("classRef"), err)}
 	case clusterClassNotFound:
 		return nil, admission.Warnings{fmt.Sprintf(
@@ -59,50 +106,9 @@ func (webhook *Cluster) getClusterClass(ctx context.Context, cluster *clusterv1.
 	return clusterClass, nil, nil
 }
 
-// validateClusterTopologyClassRef validates the use of the ClusterClass (CLASS-3 to CLASS-7).
-// Note: On create, and when the ClusterClass doesn't exist, only the rules that don't need the ClusterClass run. On
-// update the ClusterClass must exist, while on create it is not required because the Cluster and its ClusterClass can
-// be created at the same time.
-// Note: The old ClusterClass is read here and not resolved as an input of validateClusterTopology, because no other
-// rule needs it.
-func (webhook *Cluster) validateClusterTopologyClassRef(ctx context.Context, previous, oldCluster, newCluster *clusterv1.Cluster, clusterClass *clusterv1.ClusterClass, fldPath *field.Path) field.ErrorList {
-	var allErrs field.ErrorList
-	if clusterClass != nil {
-		allErrs = slices.Concat(
-			check.MachineDeploymentTopologiesAreValidAndDefinedInClusterClass(newCluster, clusterClass),
-			check.MachinePoolTopologiesAreValidAndDefinedInClusterClass(newCluster, clusterClass),
-		)
-	}
-
-	switch {
-	case oldCluster == nil:
-		return allErrs
-	case clusterClass == nil:
-		return append(allErrs, field.InternalError(fldPath.Child("classRef"), pkgerrors.Errorf("ClusterClass %s not found", newCluster.GetClassKey())))
-	case previous == nil:
-		// Note: The ClusterClass exists, so the old Cluster doesn't use a ClusterClass (see previousCluster).
-		if _, ok := newCluster.Annotations[clusterv1.ClusterTopologyUnsafeUpdateClassNameAnnotation]; ok {
-			return allErrs
-		}
-		return append(allErrs, field.Forbidden(fldPath.Child("classRef"), "classRef cannot be set on an existing Cluster"))
-	case previous.GetClassKey() == newCluster.GetClassKey():
-		return allErrs
-	}
-
-	// Note: The old ClusterClass doesn't need to be reconciled, so that a Cluster can be rebased away from a broken ClusterClass.
-	oldClusterClass := &clusterv1.ClusterClass{}
-	if err := webhook.Client.Get(ctx, previous.GetClassKey(), oldClusterClass); err != nil {
-		return append(allErrs, field.Forbidden(fldPath.Child("classRef"),
-			fmt.Sprintf("valid ClusterClass with name %q could not be retrieved, change from class %[1]q to class %q cannot be validated. Error: %s",
-				previous.GetClassKey(), newCluster.GetClassKey(), err.Error())))
-	}
-
-	return append(allErrs, check.ClusterClassesAreCompatible(oldClusterClass, clusterClass)...)
-}
-
 // pollClusterClassForCluster will retry getting the ClusterClass referenced in the Cluster for two seconds.
 func (webhook *Cluster) pollClusterClassForCluster(ctx context.Context, cluster *clusterv1.Cluster) (_ *clusterv1.ClusterClass, clusterClassNotReconciled, clusterClassNotFound bool, _ error) {
-	var errClusterClassNotReconciled = pkgerrors.New("ClusterClass is not successfully reconciled")
+	var errClusterClassNotReconciled = errors.New("ClusterClass is not successfully reconciled")
 
 	clusterClass := &clusterv1.ClusterClass{}
 	var clusterClassPollErr error
@@ -123,7 +129,7 @@ func (webhook *Cluster) pollClusterClassForCluster(ctx context.Context, cluster 
 		if apierrors.IsNotFound(clusterClassPollErr) {
 			return nil, false, true, nil
 		}
-		if pkgerrors.Is(clusterClassPollErr, errClusterClassNotReconciled) {
+		if errors.Is(clusterClassPollErr, errClusterClassNotReconciled) {
 			// Return ClusterClass if we were able to get it and it's just not reconciled.
 			return clusterClass, true, false, nil
 		}
@@ -132,14 +138,15 @@ func (webhook *Cluster) pollClusterClassForCluster(ctx context.Context, cluster 
 	return clusterClass, false, false, nil
 }
 
-// clusterClassIsReconciled returns errClusterClassNotReconciled if the ClusterClass has not successfully reconciled or if the
-// ClusterClass variables have not been successfully reconciled.
+// clusterClassIsReconciled returns true if the ClusterClass has been reconciled: its generation is observed and its
+// variables are ready.
 func clusterClassIsReconciled(clusterClass *clusterv1.ClusterClass) bool {
 	// If the clusterClass metadata generation does not match the status observed generation, the ClusterClass has not been successfully reconciled.
 	if clusterClass.Generation != clusterClass.Status.ObservedGeneration {
 		return false
 	}
 	// If the clusterClass does not have ClusterClassVariablesReconciled==True, the ClusterClass has not been successfully reconciled.
+	// TODO(clusterclass-variables-ready): Use !IsTrue here and in the topology controller, which has the same check.
 	if !conditions.Has(clusterClass, clusterv1.ClusterClassVariablesReadyCondition) ||
 		conditions.IsFalse(clusterClass, clusterv1.ClusterClassVariablesReadyCondition) {
 		return false

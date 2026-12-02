@@ -26,7 +26,7 @@ import (
 )
 
 func TestClusterWebhookClusterClass(t *testing.T) {
-	runClusterWebhookTests(t, []clusterWebhookTest{
+	tests := []clusterWebhookTest{
 		{
 			// The version is invalid, but an empty classRef.name stops all other topology rules.
 			name: "CLASS-1: reject an empty classRef.name",
@@ -133,6 +133,15 @@ func TestClusterWebhookClusterClass(t *testing.T) {
 			name:         "CLASS-5: reject an update if the ClusterClass doesn't exist",
 			oldCluster:   newTopologyCluster("v1.30.0"),
 			cluster:      newTopologyCluster("v1.30.0"),
+			wantErrs:     []string{`spec.topology.classRef: Internal error: ClusterClass ns/class1 not found`},
+			wantWarnings: []string{clusterClassNotFoundWarning},
+		},
+		{
+			// Note: the version change rules are skipped, so that the error is reported once.
+			name:         "CLASS-5: reject an upgrade if the ClusterClass doesn't exist, without version errors",
+			oldCluster:   newTopologyCluster("v1.30.0"),
+			cluster:      newTopologyCluster("v1.31.0"),
+			objects:      []client.Object{newControlPlane("v1.30.0", "v1.29.0")},
 			wantErrs:     []string{`spec.topology.classRef: Internal error: ClusterClass ns/class1 not found`},
 			wantWarnings: []string{clusterClassNotFoundWarning},
 		},
@@ -335,17 +344,8 @@ func TestClusterWebhookClusterClass(t *testing.T) {
 			},
 		},
 		{
-			// The old ClusterClass doesn't need to be reconciled, so that a Cluster can be rebased away from a broken ClusterClass.
-			name:       "CLASS-7: accept changing classRef away from a ClusterClass that is not reconciled",
-			oldCluster: newTopologyCluster("v1.30.0"),
-			cluster:    newTopologyCluster("v1.30.0", withClassRef("class2")),
-			objects: []client.Object{
-				newClusterClass("class1", func(cc *clusterv1.ClusterClass) { cc.Generation = 2 }),
-				newClusterClass("class2"),
-			},
-		},
-		{
-			name:       "CLASS-7: reject changing classRef to a ClusterClass with an incompatible MachineDeploymentClass",
+			name: "CLASS-7: reject changing classRef to a ClusterClass with an incompatible MachineDeploymentClass",
+			// Note: Ported from the old tests; it can be dropped once check.ClusterClassesAreCompatible is tested for it in internal/topology/check.
 			oldCluster: newTopologyCluster("v1.30.0"),
 			cluster:    newTopologyCluster("v1.30.0", withClassRef("class2")),
 			objects: []client.Object{
@@ -404,6 +404,16 @@ func TestClusterWebhookClusterClass(t *testing.T) {
 			},
 		},
 		{
+			// The old ClusterClass doesn't need to be reconciled, so that a Cluster can be rebased away from a broken ClusterClass.
+			name:       "CLASS-7: accept changing classRef away from a ClusterClass that is not reconciled",
+			oldCluster: newTopologyCluster("v1.30.0"),
+			cluster:    newTopologyCluster("v1.30.0", withClassRef("class2")),
+			objects: []client.Object{
+				newClusterClass("class1", func(cc *clusterv1.ClusterClass) { cc.Generation = 2 }),
+				newClusterClass("class2"),
+			},
+		},
+		{
 			name:       "CLASS-7: reject changing classRef if the old ClusterClass doesn't exist",
 			oldCluster: newTopologyCluster("v1.30.0", withClassRef("old-class")),
 			cluster:    newTopologyCluster("v1.30.0"),
@@ -422,5 +432,8 @@ func TestClusterWebhookClusterClass(t *testing.T) {
 				`spec.topology.classRef: Forbidden: valid ClusterClass with name "ns/old-class" could not be retrieved, change from class "ns/old-class" to class "ns/class1" cannot be validated. Error: connection error`,
 			},
 		},
-	})
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, runClusterWebhookTest(tt))
+	}
 }
