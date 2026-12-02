@@ -28,7 +28,7 @@ import (
 )
 
 func TestClusterWebhookHealthCheck(t *testing.T) {
-	runClusterWebhookTests(t, []clusterWebhookTest{
+	tests := []clusterWebhookTest{
 		{
 			name:    "MHC-1: accept a control plane health check if the ClusterClass defines machineInfrastructure",
 			cluster: newTopologyCluster("v1.30.0", withControlPlaneHealthCheck(validControlPlaneHealthCheck())),
@@ -116,6 +116,7 @@ func TestClusterWebhookHealthCheck(t *testing.T) {
 				WithMachineHealthCheck(clusterv1.MachineDeploymentTopologyHealthCheck{
 					Checks: clusterv1.MachineDeploymentTopologyHealthCheckChecks{
 						NodeStartupTimeoutSeconds: ptr.To[int32](10),
+						UnhealthyExpressions:      []clusterv1.UnhealthyExpression{{Expression: "node.metadata.name == 'foo'"}},
 					},
 					Remediation: clusterv1.MachineDeploymentTopologyHealthCheckRemediation{
 						MaxInFlight: new(intstr.FromString("one")),
@@ -125,22 +126,9 @@ func TestClusterWebhookHealthCheck(t *testing.T) {
 			objects: []client.Object{newClusterClass("class1")},
 			wantErrs: []string{
 				`spec.topology.workers.machineDeployments[md-0].healthCheck.checks.nodeStartupTimeoutSeconds: Invalid value: 10: must be at least 30s`,
-				`spec.topology.workers.machineDeployments[md-0].healthCheck.remediation.maxInFlight: Invalid value: "one": must be either an int or a percentage: invalid value for IntOrString: invalid type: string is not a percentage`,
-			},
-		},
-		{
-			name: "MHC-4: reject a MachineDeployment health check CEL expression that doesn't type check",
-			cluster: newTopologyCluster("v1.30.0", withMachineDeployments(builder.MachineDeploymentTopology("md-0").WithClass("md-class").
-				WithMachineHealthCheck(clusterv1.MachineDeploymentTopologyHealthCheck{
-					Checks: clusterv1.MachineDeploymentTopologyHealthCheckChecks{
-						UnhealthyExpressions: []clusterv1.UnhealthyExpression{{Expression: "node.metadata.name == 'foo'"}},
-					},
-				}).
-				Build())),
-			objects: []client.Object{newClusterClass("class1")},
-			wantErrs: []string{
 				"spec.topology.workers.machineDeployments[md-0].healthCheck.checks.unhealthyExpressions[0].expression: Invalid value: \"node.metadata.name == 'foo'\": must be a valid CEL expression: " +
 					"ERROR: <input>:1:5: undefined field 'metadata'\n | node.metadata.name == 'foo'\n | ....^",
+				`spec.topology.workers.machineDeployments[md-0].healthCheck.remediation.maxInFlight: Invalid value: "one": must be either an int or a percentage: invalid value for IntOrString: invalid type: string is not a percentage`,
 			},
 		},
 		{
@@ -192,5 +180,8 @@ func TestClusterWebhookHealthCheck(t *testing.T) {
 			),
 			objects: []client.Object{newClusterClass("class1")},
 		},
-	})
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, runClusterWebhookTest(tt))
+	}
 }

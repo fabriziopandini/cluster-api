@@ -274,7 +274,7 @@ func (webhook *ClusterClass) validateKubernetesVersionsOfClusters(clusters []clu
 
 		// Same for the versions used by MachineDeployments/MachinePools. Without this a version
 		// could be removed here, and from then on every update to that Cluster would be rejected
-		// by the Cluster webhook (VER-2, see validateClusterTopologyWorkerVersion).
+		// by the Cluster webhook (VER-2).
 		for _, md := range c.Spec.Topology.Workers.MachineDeployments {
 			if md.Version != "" && !kubernetesVersions.Has(md.Version) {
 				allErrs = append(allErrs, field.Forbidden(field.NewPath("spec", "kubernetesVersions"),

@@ -40,8 +40,7 @@ func validateClusterTopologyHealthChecks(mhcProgramCache cache.Cache[cel.Program
 	if cluster.Spec.Topology.ControlPlane.HealthCheck.IsDefined() {
 		// Ensure ControlPlane does not define a MachineHealthCheck if the ClusterClass does not define MachineInfrastructure.
 		if clusterClass != nil && !clusterClass.Spec.ControlPlane.MachineInfrastructure.IsDefined() {
-			allErrs = append(allErrs, field.Forbidden(
-				fldPath,
+			allErrs = append(allErrs, field.Forbidden(fldPath,
 				"can be only set if spec.controlPlane.machineInfrastructure is set in ClusterClass",
 			))
 		}
@@ -62,8 +61,7 @@ func validateClusterTopologyHealthChecks(mhcProgramCache cache.Cache[cel.Program
 	if cluster.Spec.Topology.ControlPlane.HealthCheck.Enabled != nil && *cluster.Spec.Topology.ControlPlane.HealthCheck.Enabled {
 		// Ensure the MHC is defined in at least one of the ControlPlaneTopology of the Cluster or the ControlPlaneClass of the ClusterClass.
 		if !cluster.Spec.Topology.ControlPlane.HealthCheck.IsDefined() && clusterClass != nil && !clusterClass.Spec.ControlPlane.HealthCheck.IsDefined() {
-			allErrs = append(allErrs, field.Forbidden(
-				fldPath.Child("enabled"),
+			allErrs = append(allErrs, field.Forbidden(fldPath.Child("enabled"),
 				fmt.Sprintf("cannot be set to %t as healthCheck definition is not available in the Cluster topology or the ClusterClass", *cluster.Spec.Topology.ControlPlane.HealthCheck.Enabled),
 			))
 		}
@@ -95,8 +93,7 @@ func validateClusterTopologyHealthChecks(mhcProgramCache cache.Cache[cel.Program
 				if md.HealthCheck.Enabled != nil && *md.HealthCheck.Enabled {
 					// Ensure the MHC is defined in at least one of the MachineDeploymentTopology of the Cluster or the MachineDeploymentClass of the ClusterClass.
 					if !md.HealthCheck.IsDefined() && !mdClass.HealthCheck.IsDefined() {
-						allErrs = append(allErrs, field.Forbidden(
-							fldPath.Child("enabled"),
+						allErrs = append(allErrs, field.Forbidden(fldPath.Child("enabled"),
 							fmt.Sprintf("cannot be set to %t as healthCheck definition is not available in the Cluster topology or the ClusterClass", *md.HealthCheck.Enabled),
 						))
 					}

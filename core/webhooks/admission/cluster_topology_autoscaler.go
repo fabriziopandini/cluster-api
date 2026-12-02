@@ -39,9 +39,8 @@ func validateClusterTopologyAutoscaler(cluster *clusterv1.Cluster, clusterClass 
 			if k == clusterv1.AutoscalerMinSizeAnnotation || k == clusterv1.AutoscalerMaxSizeAnnotation {
 				allErrs = append(
 					allErrs,
-					field.Invalid(
-						fldPath.Child("workers", "machineDeployments").Key(mdt.Name).Child("replicas"),
-						mdt.Replicas,
+					field.Invalid(fldPath.Child("workers", "machineDeployments").Key(mdt.Name).Child("replicas"), mdt.Replicas,
+						// Note: the message includes cluster and namespace because the same function is used when validating a ClusterClass against all the Clusters referencing it.
 						fmt.Sprintf("cannot be set for cluster %q in namespace %q if the same MachineDeploymentTopology has autoscaler annotations",
 							cluster.Name, cluster.Namespace),
 					),
@@ -63,9 +62,8 @@ func validateClusterTopologyAutoscaler(cluster *clusterv1.Cluster, clusterClass 
 				if k == clusterv1.AutoscalerMinSizeAnnotation || k == clusterv1.AutoscalerMaxSizeAnnotation {
 					allErrs = append(
 						allErrs,
-						field.Invalid(
-							fldPath.Child("workers", "machineDeployments").Key(mdt.Name).Child("replicas"),
-							mdt.Replicas,
+						field.Invalid(fldPath.Child("workers", "machineDeployments").Key(mdt.Name).Child("replicas"), mdt.Replicas,
+							// Note: the message includes cluster and namespace because the same function is used when validating a ClusterClass against all the Clusters referencing it.
 							fmt.Sprintf("cannot be set for cluster %q in namespace %q if the source class %q of this MachineDeploymentTopology has autoscaler annotations",
 								cluster.Name, cluster.Namespace, mdt.Class),
 						),

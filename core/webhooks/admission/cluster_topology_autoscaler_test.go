@@ -26,7 +26,7 @@ import (
 )
 
 func TestClusterWebhookAutoscaler(t *testing.T) {
-	runClusterWebhookTests(t, []clusterWebhookTest{
+	tests := []clusterWebhookTest{
 		{
 			name: "AUTOSCALER-1: accept autoscaler annotations without replicas",
 			cluster: newTopologyCluster("v1.30.0", withMachineDeployments(builder.MachineDeploymentTopology("md-0").WithClass("md-class").
@@ -80,5 +80,8 @@ func TestClusterWebhookAutoscaler(t *testing.T) {
 				cc.Spec.Workers.MachineDeployments = append(cc.Spec.Workers.MachineDeployments, other)
 			})},
 		},
-	})
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, runClusterWebhookTest(tt))
+	}
 }
