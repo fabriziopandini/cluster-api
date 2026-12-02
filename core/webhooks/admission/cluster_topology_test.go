@@ -30,7 +30,7 @@ import (
 )
 
 func TestClusterWebhookTopology(t *testing.T) {
-	runClusterWebhookTests(t, []clusterWebhookTest{
+	tests := []clusterWebhookTest{
 		{
 			// The ClusterClass doesn't exist, but the ClusterTopology feature gate stops all topology rules.
 			name:         "TOPO-1: reject a topology if the ClusterTopology feature gate is disabled",
@@ -132,5 +132,8 @@ func TestClusterWebhookTopology(t *testing.T) {
 			objects:  []client.Object{newClusterClass("class1")},
 			wantErrs: []string{`spec.topology.workers.machinePools[mp-0].taints: Forbidden: taints feature for MachinePools is not yet implemented`},
 		},
-	})
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, runClusterWebhookTest(tt))
+	}
 }

@@ -17,9 +17,11 @@ Legend:
 - Each error is reported once. When an error prevents other rules from running (e.g. a version that can't be parsed),
   they are skipped silently. The only skip that is surfaced is a missing ClusterClass (warning, CLASS-2), because the
   Cluster and its ClusterClass can be applied at the same time.
-- Each group validates create and update: `validateClusterTopology` resolves the inputs shared by the groups first
-  (the ClusterClass, CLASS-2; the previous Cluster, i.e. the old Cluster if it uses a ClusterClass that exists; the
-  versions, parsed once; the objects managed by the topology, read at most once), then calls each group once.
+- Each group validates create and update: `validateClusterTopology` resolves the ClusterClass first (CLASS-2), then
+  calls each group once. The rules on update compare with the old Cluster only if it used a ClusterClass and the
+  ClusterClass exists; otherwise CLASS-5 or CLASS-6 apply, and the other groups run their rules like on create.
+- **Result** uses Forbidden when the request is rejected because of the current state (e.g. an upgrade in progress, a
+  pending hook) and Invalid when the value itself is wrong.
 
 ## SPEC: Cluster spec
 
@@ -55,11 +57,9 @@ The content of `spec.topology` once it is set, for the fields that don't belong 
 | CLASS-2 | C/U  | the ClusterClass is read, retrying for up to 2s until it is found and reconciled (`metadata.generation` == `status.observedGeneration` and `VariablesReady` true) | not found: warning, the rules that need the ClusterClass are skipped (on update see CLASS-5); not reconciled: warning, the ClusterClass is still used; read error: Internal error `spec.topology.classRef`, **stops** all other topology rules |
 | CLASS-3 | C/U  | MachineDeployment topologies: name set and unique, class defined in the ClusterClass (ClusterClass available) | Required/Invalid `spec.topology.workers.machineDeployments[i].{name,class}` |
 | CLASS-4 | C/U  | MachinePool topologies: name set and unique, class defined in the ClusterClass (ClusterClass available) | Required/Invalid `spec.topology.workers.machinePools[i].{name,class}` |
-| CLASS-5 | U    | the ClusterClass must exist                                                                | Internal error `spec.topology.classRef`; there is no previous Cluster: **stops** CLASS-6, CLASS-7 and the VER update rules |
-| CLASS-6 | U    | `classRef` cannot be set on an existing Cluster without one, unless the `ClusterTopologyUnsafeUpdateClassNameAnnotation` is set | Forbidden `spec.topology.classRef`; there is no previous Cluster: with or without the annotation it **stops** CLASS-7 and the VER update rules |
+| CLASS-5 | U    | the ClusterClass must exist                                                                | Internal error `spec.topology.classRef`; **stops** CLASS-6, CLASS-7 and the VER update rules |
+| CLASS-6 | U    | `classRef` cannot be set on an existing Cluster without one, unless the `ClusterTopologyUnsafeUpdateClassNameAnnotation` is set | Forbidden `spec.topology.classRef`; with or without the annotation it **stops** CLASS-7 and the VER update rules |
 | CLASS-7 | U    | when `classRef` changes, the old ClusterClass must be readable and compatible with the new one (`check.ClusterClassesAreCompatible`) | Forbidden `spec.topology.classRef` if the old ClusterClass can't be read, otherwise the compatibility errors |
-
-The old ClusterClass is read by CLASS-7 only, so it is not an input shared by the groups.
 
 ## VER: topology version consistency
 
@@ -68,31 +68,38 @@ Rules for any Cluster:
 | ID    | When | Rule                                                                                            | Result                                                         |
 |-------|------|-------------------------------------------------------------------------------------------------|----------------------------------------------------------------|
 | VER-1 | C/U  | `spec.topology.version` must start with `v` and be a strict semantic version                    | Invalid `spec.topology.version`, one per violation             |
-| VER-2 | C/U  | if the ClusterClass defines `kubernetesVersions`, the topology version and the MachineDeployment/MachinePool versions must be one of them (ClusterClass available) | Invalid `spec.topology.version` / `spec.topology.workers.<machineDeployments,machinePools>[name].version` |
-| VER-3 | C/U  | MachineDeployment/MachinePool versions require the ClusterTopologyWorkerVersionPinning feature gate | Forbidden `spec.topology.workers.<machineDeployments,machinePools>[name].version` |
+| VER-2 | C/U  | if the ClusterClass defines `kubernetesVersions`, the topology version and every MachineDeployment/MachinePool version must be one of them, also if they don't change, to ensure consistency with the ClusterClass | Invalid `spec.topology.version` / `spec.topology.workers.<machineDeployments,machinePools>[name].version` |
+| VER-3 | C/U  | a MachineDeployment/MachinePool version that is set or changed requires the ClusterTopologyWorkerVersionPinning feature gate | Forbidden `spec.topology.workers.<machineDeployments,machinePools>[name].version` |
 | VER-4 | C/U  | a MachineDeployment/MachinePool version must start with `v` and be a strict semantic version    | Invalid `...[name].version`; an unparsable version skips VER-5 and VER-16 |
-| VER-5 | C/U  | a MachineDeployment/MachinePool version is not greater than the topology version (pre-releases and build tags compared) and is at most 3 minor versions older, with the same major | Invalid `...[name].version` |
-| VER-6 | C/U  | a MachineDeployment/MachinePool version cannot be set together with the `ClusterTopologyDeferUpgradeAnnotation` or `ClusterTopologyHoldUpgradeSequenceAnnotation` in its metadata | Invalid `...[name].version`, one per annotation |
+| VER-5 | C/U  | a MachineDeployment/MachinePool version that is set or changed is not greater than the topology version (pre-releases and build tags compared) and is at most 3 minor versions older, with the same major | Invalid `...[name].version` |
+| VER-6 | C/U  | a MachineDeployment/MachinePool version that is set or changed cannot be set together with the `ClusterTopologyDeferUpgradeAnnotation` or `ClusterTopologyHoldUpgradeSequenceAnnotation` in its metadata | Invalid `...[name].version`, one per annotation |
 | VER-7 | C/U  | the `ClusterTopologyUpgradeConcurrencyAnnotation` must be an integer >= 1                       | Invalid `metadata.annotations.topology.cluster.x-k8s.io/upgrade-concurrency` |
 
-Rules for an update (they run only if there is a previous Cluster, i.e. CLASS-5 and CLASS-6 don't stop them):
+Rules for an update (they run only if the old Cluster used a ClusterClass and the ClusterClass exists, i.e. CLASS-5 and
+CLASS-6 don't stop them):
 
 | ID     | When | Rule                                                                                           | Result                                                            |
 |--------|------|------------------------------------------------------------------------------------------------|-------------------------------------------------------------------|
-| VER-8  | U    | the old `spec.topology.version` must be a strict semantic version (the new one is VER-1)      | Invalid `spec.topology.version`; an invalid old or new version **stops** VER-10 to VER-14, and VER-15 |
-| VER-9  | U    | with the `ClusterTopologyUnsafeUpdateVersionAnnotation` the version change rules are skipped  | warning; the versions are not compared with the old Cluster: **stops** VER-10 to VER-16 |
+| VER-8  | U    | the old `spec.topology.version` must be a semantic version (parsed tolerantly; the new one is VER-1) | Invalid `spec.topology.version`; an invalid old version **stops** VER-10 to VER-14, and the checks of VER-15 and VER-16 that need it |
+| VER-9  | U    | with the `ClusterTopologyUnsafeUpdateVersionAnnotation` the version change rules are skipped  | warning; **stops** VER-10 to VER-17 (VER-1 to VER-7 still run)    |
 | VER-10 | U    | a topology version change cannot decrease the version (pre-releases and build tags compared; build tags that can't be compared are accepted) | Invalid `spec.topology.version`                                   |
 | VER-11 | U    | a topology version change cannot increase the minor version by 2 or more, unless the ClusterClass defines `kubernetesVersions` or a `generateUpgradePlan` extension | Invalid `spec.topology.version` |
 | VER-12 | U    | a topology version change cannot exceed the version skew policy (3 minors) for the MachineDeployment/MachinePool versions of the old Cluster | Invalid `spec.topology.version` |
-| VER-13 | U    | a topology version change is rejected while the `AfterClusterUpgrade` hook is pending          | Invalid `spec.topology.version`                                   |
-| VER-14 | U    | a topology version change is rejected until the previous upgrade completed: the control plane runs the old version and is neither provisioning nor upgrading; every MachineDeployment/MachinePool runs its version (own or topology) and is not upgrading; read errors also reject | one Invalid `spec.topology.version` that aggregates all reasons |
-| VER-15 | U    | (feature gate enabled) setting or changing a MachineDeployment/MachinePool version requires the previous upgrade to be completed, like VER-13 and VER-14; then the control plane version is read | Forbidden `spec.topology.workers` with all reasons; Internal error `spec.topology.workers` if the control plane version can't be read |
-| VER-16 | U    | (feature gate enabled) per changed MachineDeployment/MachinePool version: set/changed: not lower than the old version, the first version not lower than the running version, not greater than the control plane version and within its skew; unset: not while upgrading, only if equal to the topology version and only once it is running it | Invalid `...[name].version`; Internal error `spec.topology.workers` if the MachineDeployments/MachinePools can't be read |
+| VER-13 | U    | a topology version change is rejected while the `AfterClusterUpgrade` hook is pending          | Forbidden `spec.topology.version`                                 |
+| VER-14 | U    | a topology version change is rejected until the previous upgrade completed: the control plane of the old Cluster runs the old version and is neither provisioning nor upgrading (skipped if the old Cluster has no `controlPlaneRef` yet); every MachineDeployment/MachinePool runs its version (own or topology) and is not upgrading; read errors also reject | one Forbidden `spec.topology.version` that aggregates all reasons |
+| VER-15 | U    | (feature gate enabled) setting or changing a MachineDeployment/MachinePool version requires the previous upgrade to be completed: the `AfterClusterUpgrade` hook is not pending, the control plane as in VER-14, and the MachineDeployment/MachinePool whose version changes runs its version and is not upgrading | Forbidden `...[name].version`, one per reason; Internal error `...[name].version` if the objects can't be read |
+| VER-16 | U    | (feature gate enabled) setting or changing a MachineDeployment/MachinePool version: not greater than the control plane version and within its skew, not lower than the old version, the first version not lower than the running version; unset version: only if equal to the topology version, only once it is running it, not while upgrading | Invalid `...[name].version` for a set or changed version; Forbidden `...[name].version` for an unset version; Internal error `...[name].version` if the objects can't be read |
+| VER-17 | U    | a MachineDeployment/MachinePool version cannot be set, changed or unset in the same request that changes `spec.topology.version`; a MachineDeployment/MachinePool added in the same request can have a version | Forbidden `...[name].version`; **stops** VER-15 and VER-16 for that MachineDeployment/MachinePool |
 
-VER-2 (for the topology version) and VER-10 to VER-14 are checked in order: the first one that fails is the only error
-for the topology version.
-VER-15 and VER-16 are skipped if the feature gate is disabled: then unsetting a version is the only change that VER-3
-doesn't reject.
+Notes:
+- VER-2 (for the topology version) and VER-10 to VER-14 are checked in order: the first one that fails is the only error
+  for the topology version.
+- VER-3, VER-5 and VER-6 validate only the MachineDeployment/MachinePool versions that are set or changed by the request,
+  and VER-15 checks only the MachineDeployment/MachinePool whose version changes. VER-2 validates every version.
+- VER-15 and the VER-16 checks of set or changed versions are skipped if the feature gate is disabled. The VER-16 checks of
+  an unset version run also with the feature gate disabled: unsetting a version is then the only change that VER-3 doesn't
+- reject, and it must be as safe as with the gate enabled (use VER-9 to force it).
+  VER-17 runs like VER-16: for set or changed versions only with the feature gate enabled, for unset versions always.
 
 ## MHC: topology health checks
 
@@ -117,12 +124,12 @@ doesn't reject.
 These branches can't be reached through `ValidateCreate`/`ValidateUpdate` with valid objects in the management
 cluster:
 
-- parse errors of versions that were already validated (old topology versions, including the MachineDeployment/MachinePool
-  versions of the old Cluster, MachineDeployment/MachinePool spec
-  versions, control plane version) and errors of the control plane contract (version or status fields with a wrong type);
-- reads that already succeeded in the same request, because `topologyState` caches them: the control plane object after
-  its version was read (VER-14, VER-15), the control plane version for VER-15 after the "previous upgrade completed"
-  check, and the MachineDeployments/MachinePools for VER-16 after VER-14/VER-15.
+- parse errors of versions that were already validated (the MachineDeployment/MachinePool versions of the old Cluster,
+  MachineDeployment/MachinePool spec versions, control plane version) and errors of the control plane contract (version
+  or status fields with a wrong type);
+- reads that already succeeded in the same request, because `clusterTopologyState` caches them: the control plane
+  object and version after they were read for VER-14 or VER-15;
+- guards for cases that the callers already exclude ("should never happen").
 
 ## Appendix: call tree
 
@@ -139,29 +146,34 @@ ValidateCreate / ValidateUpdate                                  cluster.go
       ├─ getClusterClass                                         input: CLASS-1, CLASS-2 [STOP on error]  cluster_topology_clusterclass.go
       │  └─ pollClusterClassForCluster                           also used by Default
       │     └─ clusterClassIsReconciled
-      ├─ previousCluster                                         input: the old Cluster, nil on create or without ClusterClass
-      ├─ parseClusterTopologyVersions                            input: VER-1, VER-4, VER-8       cluster_topology_version.go
-      ├─ unsafe-update-version annotation                        VER-9: the versions are not compared with the old Cluster
-      ├─ newTopologyState(previous)                              input                            cluster_topology_version_state.go
+      ├─ validateClusterTopologyVersions                         VER-1..16        cluster_topology_version.go
+      │  ├─ old Cluster to compare with                          nil on create, without ClusterClass or if the old Cluster didn't use one
+      │  ├─ parseClusterTopologyVersions                         VER-1, VER-4, VER-8
+      │  │  ├─ parseVersion                                      strict, for the new Cluster
+      │  │  └─ parseOldVersion                                   tolerant, for the old Cluster
+      │  ├─ unsafe-update-version annotation                     VER-9 warning
+      │  ├─ newClusterTopologyState(old Cluster)                 only on update   cluster_topology_version_state.go
+      │  ├─ validateClusterTopologyVersion                       VER-2, VER-10..14, first failing rule only
+      │  │  ├─ clusterTopologyWorkersLeftOutsideVersionSkew      VER-12
+      │  │  ├─ validateControlPlaneUpgradeCompleted              VER-14
+      │  │  └─ validateWorkersUpgradeCompleted                   VER-14, once for MachineDeployments, once for MachinePools
+      │  │     └─ workerIsUpgrading
+      │  └─ validateClusterTopologyWorkersVersion                VER-7, VER-2 for every version, then per set, changed or unset version
+      │     ├─ validateClusterTopologyUpgradeConcurrencyAnnotation   VER-7
+      │     ├─ validateClusterTopologyWorkerPinnedVersion        VER-3, 6, 5; on update VER-17 [STOP], VER-15, VER-16 [STOP] with VER-9 or the feature gate disabled
+      │     │  ├─ validateClusterTopologyWorkerVersionNotChangedWithTopologyVersion   VER-17
+      │     │  ├─ clusterTopologyState.getWorker
+      │     │  ├─ validateControlPlaneUpgradeCompleted           VER-15
+      │     │  └─ workerIsUpgrading                              VER-15
+      │     └─ validateClusterTopologyWorkerUnpinnedVersion      on update VER-17 [STOP], VER-16 [STOP] with VER-9
+      │        ├─ validateClusterTopologyWorkerVersionNotChangedWithTopologyVersion   VER-17
+      │        └─ clusterTopologyState.getWorker
+      ├─ validateClusterTopologyHealthChecks                     MHC-1..6         cluster_topology_healthcheck.go
+      │  └─ machineDeploymentClassOfName
       ├─ validateClusterTopologyClassRef                         CLASS-3..7       cluster_topology_clusterclass.go
       │  ├─ check.MachineDeploymentTopologiesAreValidAndDefinedInClusterClass   CLASS-3 (skipped without ClusterClass)
       │  ├─ check.MachinePoolTopologiesAreValidAndDefinedInClusterClass         CLASS-4 (skipped without ClusterClass)
       │  └─ check.ClusterClassesAreCompatible                    CLASS-7, if classRef changes
-      ├─ validateClusterTopologyVersion                          VER-2, VER-10..14, first failing rule only   cluster_topology_version.go
-      │  ├─ clusterTopologyWorkersOutsideVersionSkew             VER-12
-      │  ├─ validateControlPlaneUpgradeCompleted                 VER-14
-      │  └─ validateWorkersUpgradeCompleted                      VER-14
-      │     └─ validateWorkersRunTheirVersion                    once for MachineDeployments, once for MachinePools
-      ├─ validateClusterTopologyWorkersVersion                   VER-7, VER-15    cluster_topology_version.go
-      │  ├─ validateClusterTopologyUpgradeConcurrencyAnnotation  VER-7
-      │  ├─ resolveWorkersVersionChangeInputs                    VER-15, only if a version changes and the feature gate is enabled
-      │  │  ├─ validateControlPlaneUpgradeCompleted              only if a version is set
-      │  │  ├─ validateWorkersUpgradeCompleted                   only if a version is set
-      │  │  ├─ topologyState.getControlPlaneVersion              only if a version is set
-      │  │  └─ currentWorkerStates
-      │  └─ validateClusterTopologyWorkerVersion                 per MachineDeployment/MachinePool: VER-2, 3, 5, 6, 16
-      ├─ validateClusterTopologyHealthChecks                     MHC-1..6         cluster_topology_healthcheck.go
-      │  └─ machineDeploymentClassOfName
       ├─ validateClusterTopologyAutoscaler                       AUTOSCALER-1, 2  cluster_topology_autoscaler.go
       ├─ validateMachinePoolsFeatureGate                         TOPO-2           machinepool.go
       ├─ validateClusterTopologyMetadata                         TOPO-3
@@ -170,17 +182,17 @@ ValidateCreate / ValidateUpdate                                  cluster.go
 ```
 
 The versions are parsed once: `parseClusterTopologyVersions` returns a `clusterTopologyVersions` with the old and new
-version of the topology and of each MachineDeployment/MachinePool topology (nil if not set or invalid), and
-`topologyState` parses the versions of the objects it reads. The rules that read the management cluster or the
-workload cluster go through `topologyState`, which reads each object at most once per request:
+version of the topology and of each MachineDeployment/MachinePool topology (nil if not set or invalid). On update,
+`clusterTopologyState` reads the objects managed by the topology of the old Cluster (its `controlPlaneRef` refers to the
+control plane that runs today), at most once per request:
 
 ```
-topologyState                                                    cluster_topology_version_state.go
-├─ getControlPlane          ← validateControlPlaneUpgradeCompleted, getControlPlaneVersion
-├─ getControlPlaneVersion   ← validateControlPlaneUpgradeCompleted, resolveWorkersVersionChangeInputs
-├─ getMachineDeployments    ← validateWorkersUpgradeCompleted, currentWorkerStates (via getWorkers)
-├─ getMachinePools          ← validateWorkersUpgradeCompleted, currentWorkerStates (via getWorkers)
-└─ getWorkloadClient        ← validateWorkersUpgradeCompleted, worker.isUpgrading of a MachinePool
+clusterTopologyState                                             cluster_topology_version_state.go
+├─ getControlPlane          ← validateControlPlaneUpgradeCompleted, getControlPlaneVersion (not read if controlPlaneRef is not set)
+├─ getControlPlaneVersion   ← validateControlPlaneUpgradeCompleted
+├─ getMachineDeployments    ← validateWorkersUpgradeCompleted, getWorker (via getWorkers)
+├─ getMachinePools          ← validateWorkersUpgradeCompleted, getWorker (via getWorkers)
+└─ getWorkloadClient        ← validateWorkersUpgradeCompleted, workerState.isUpgrading of a MachinePool
 ```
 
 Each `worker` returned by `getMachineDeployments`/`getMachinePools` checks whether it is upgrading with

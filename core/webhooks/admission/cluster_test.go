@@ -29,7 +29,6 @@ import (
 	"time"
 
 	. "github.com/onsi/gomega"
-	pkgerrors "github.com/pkg/errors"
 	admissionv1 "k8s.io/api/admission/v1"
 	corev1 "k8s.io/api/core/v1"
 	apiextensionsv1 "k8s.io/apiextensions-api/pkg/apis/apiextensions/v1"
@@ -1451,43 +1450,39 @@ type clusterWebhookTest struct {
 	wantWarnings []string
 }
 
-func runClusterWebhookTests(t *testing.T, tests []clusterWebhookTest) {
-	t.Helper()
+func runClusterWebhookTest(tt clusterWebhookTest) func(t *testing.T) {
+	return func(t *testing.T) {
+		g := NewWithT(t)
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			g := NewWithT(t)
+		for feature, enabled := range tt.featureGates {
+			utilfeature.SetFeatureGateDuringTest(t, features.Gates, feature, enabled)
+		}
 
-			for feature, enabled := range tt.featureGates {
-				utilfeature.SetFeatureGateDuringTest(t, features.Gates, feature, enabled)
-			}
+		webhook := &Cluster{
+			Client: fake.NewClientBuilder().
+				WithScheme(fakeScheme).
+				// Note: the CRD is needed to look up the apiVersion of the control plane from its contract label.
+				WithObjects(builder.GenericControlPlaneCRD.DeepCopy()).
+				WithObjects(tt.objects...).
+				WithInterceptorFuncs(tt.interceptorFuncs).
+				Build(),
+			ClusterCacheReader: &fakeClusterCache{
+				client: fake.NewClientBuilder().WithObjects(tt.workloadObjects...).Build(),
+				err:    tt.workloadErr,
+			},
+			MHCProgramCache: cache.New[cel.ProgramEntry](ctx, time.Hour),
+		}
 
-			webhook := &Cluster{
-				Client: fake.NewClientBuilder().
-					WithScheme(fakeScheme).
-					// Note: the CRD is needed to look up the apiVersion of the control plane from its contract label.
-					WithObjects(builder.GenericControlPlaneCRD.DeepCopy()).
-					WithObjects(tt.objects...).
-					WithInterceptorFuncs(tt.interceptorFuncs).
-					Build(),
-				ClusterCacheReader: &fakeClusterCache{
-					client: fake.NewClientBuilder().WithObjects(tt.workloadObjects...).Build(),
-					err:    tt.workloadErr,
-				},
-				MHCProgramCache: cache.New[cel.ProgramEntry](ctx, time.Hour),
-			}
+		var warnings admission.Warnings
+		var err error
+		if tt.oldCluster == nil {
+			warnings, err = webhook.ValidateCreate(ctx, tt.cluster)
+		} else {
+			warnings, err = webhook.ValidateUpdate(ctx, tt.oldCluster, tt.cluster)
+		}
 
-			var warnings admission.Warnings
-			var err error
-			if tt.oldCluster == nil {
-				warnings, err = webhook.ValidateCreate(ctx, tt.cluster)
-			} else {
-				warnings, err = webhook.ValidateUpdate(ctx, tt.oldCluster, tt.cluster)
-			}
-
-			g.Expect(fieldErrors(err)).To(ConsistOf(tt.wantErrs))
-			g.Expect(warnings).To(ConsistOf(tt.wantWarnings))
-		})
+		g.Expect(fieldErrors(err)).To(ConsistOf(tt.wantErrs))
+		g.Expect(warnings).To(ConsistOf(tt.wantWarnings))
 	}
 }
 
@@ -1723,7 +1718,7 @@ func failList[T client.ObjectList]() interceptor.Funcs {
 	return interceptor.Funcs{
 		List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
 			if _, ok := list.(T); ok {
-				return pkgerrors.New("connection error")
+				return errors.New("connection error")
 			}
 			return c.List(ctx, list, opts...)
 		},
@@ -1735,7 +1730,7 @@ func failGet(name string) interceptor.Funcs {
 	return interceptor.Funcs{
 		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
 			if key.Name == name {
-				return pkgerrors.New("connection error")
+				return errors.New("connection error")
 			}
 			return c.Get(ctx, key, obj, opts...)
 		},
