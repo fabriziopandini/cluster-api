@@ -62,6 +62,29 @@ func TestClusterWebhookHealthCheck(t *testing.T) {
 			},
 		},
 		{
+			name: "MHC-2: reject a negative control plane unhealthyLessThanOrEqualTo",
+			cluster: newTopologyCluster("v1.30.0", withControlPlaneHealthCheck(clusterv1.ControlPlaneTopologyHealthCheck{
+				Remediation: clusterv1.ControlPlaneTopologyHealthCheckRemediation{
+					TriggerIf: clusterv1.ControlPlaneTopologyHealthCheckRemediationTriggerIf{
+						UnhealthyLessThanOrEqualTo: new(intstr.FromInt32(-1)),
+					},
+				},
+			})),
+			objects:  []client.Object{newClusterClass("class1", withControlPlaneMachineInfrastructure)},
+			wantErrs: []string{`spec.topology.controlPlane.healthCheck.remediation.triggerIf.unhealthyLessThanOrEqualTo: Invalid value: "-1": must be greater than or equal to 0`},
+		},
+		{
+			name: "MHC-2: accept a control plane unhealthyLessThanOrEqualTo of 0",
+			cluster: newTopologyCluster("v1.30.0", withControlPlaneHealthCheck(clusterv1.ControlPlaneTopologyHealthCheck{
+				Remediation: clusterv1.ControlPlaneTopologyHealthCheckRemediation{
+					TriggerIf: clusterv1.ControlPlaneTopologyHealthCheckRemediationTriggerIf{
+						UnhealthyLessThanOrEqualTo: new(intstr.FromInt32(0)),
+					},
+				},
+			})),
+			objects: []client.Object{newClusterClass("class1", withControlPlaneMachineInfrastructure)},
+		},
+		{
 			name: "MHC-2, MHC-4: accept valid CEL expressions",
 			cluster: newTopologyCluster("v1.30.0",
 				withControlPlaneHealthCheck(clusterv1.ControlPlaneTopologyHealthCheck{
@@ -130,6 +153,38 @@ func TestClusterWebhookHealthCheck(t *testing.T) {
 					"ERROR: <input>:1:5: undefined field 'metadata'\n | node.metadata.name == 'foo'\n | ....^",
 				`spec.topology.workers.machineDeployments[md-0].healthCheck.remediation.maxInFlight: Invalid value: "one": must be either an int or a percentage: invalid value for IntOrString: invalid type: string is not a percentage`,
 			},
+		},
+		{
+			name: "MHC-4: reject negative MachineDeployment maxInFlight and unhealthyLessThanOrEqualTo",
+			cluster: newTopologyCluster("v1.30.0", withMachineDeployments(builder.MachineDeploymentTopology("md-0").WithClass("md-class").
+				WithMachineHealthCheck(clusterv1.MachineDeploymentTopologyHealthCheck{
+					Remediation: clusterv1.MachineDeploymentTopologyHealthCheckRemediation{
+						MaxInFlight: new(intstr.FromInt32(-1)),
+						TriggerIf: clusterv1.MachineDeploymentTopologyHealthCheckRemediationTriggerIf{
+							UnhealthyLessThanOrEqualTo: new(intstr.FromString("-10%")),
+						},
+					},
+				}).
+				Build())),
+			objects: []client.Object{newClusterClass("class1")},
+			wantErrs: []string{
+				`spec.topology.workers.machineDeployments[md-0].healthCheck.remediation.triggerIf.unhealthyLessThanOrEqualTo: Invalid value: "-10%": must be greater than or equal to 0`,
+				`spec.topology.workers.machineDeployments[md-0].healthCheck.remediation.maxInFlight: Invalid value: "-1": must be greater than or equal to 0`,
+			},
+		},
+		{
+			name: "MHC-4: accept MachineDeployment maxInFlight and unhealthyLessThanOrEqualTo of 0",
+			cluster: newTopologyCluster("v1.30.0", withMachineDeployments(builder.MachineDeploymentTopology("md-0").WithClass("md-class").
+				WithMachineHealthCheck(clusterv1.MachineDeploymentTopologyHealthCheck{
+					Remediation: clusterv1.MachineDeploymentTopologyHealthCheckRemediation{
+						MaxInFlight: new(intstr.FromInt32(0)),
+						TriggerIf: clusterv1.MachineDeploymentTopologyHealthCheckRemediationTriggerIf{
+							UnhealthyLessThanOrEqualTo: new(intstr.FromInt32(0)),
+						},
+					},
+				}).
+				Build())),
+			objects: []client.Object{newClusterClass("class1")},
 		},
 		{
 			name: "MHC-5: reject enabling a MachineDeployment health check if neither the topology nor the MachineDeploymentClass define it",

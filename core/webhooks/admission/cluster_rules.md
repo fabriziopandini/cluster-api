@@ -45,7 +45,7 @@ The content of `spec.topology` once it is set, for the fields that don't belong 
 | TOPO-1 | C/U  | `spec.topology` requires the ClusterTopology feature gate   | Forbidden `spec.topology`; **stops** all topology rules      |
 | TOPO-2 | C/U  | MachinePools require the MachinePool feature gate           | Forbidden `spec.topology.workers.machinePools`               |
 | TOPO-3 | C/U  | control plane, MachineDeployment and MachinePool metadata must have valid labels and annotations | Invalid on `.metadata.labels` / `.metadata.annotations` |
-| TOPO-4 | C/U  | MachineDeployment `rollout.strategy.rollingUpdate`: `maxUnavailable`/`maxSurge` int or percentage, not both 0 | Invalid on the field |
+| TOPO-4 | C/U  | MachineDeployment `rollout.strategy.rollingUpdate`: `maxUnavailable`/`maxSurge` non-negative int or percentage, not both 0 | Invalid on the field |
 | TOPO-5 | C/U  | control plane and MachineDeployment taints must be valid; MachineDeployments cannot have the control plane taint (MachineTaintPropagation feature gate enabled) | Invalid/Forbidden on `.taints` |
 | TOPO-6 | C/U  | MachinePool taints are not supported                        | Forbidden `spec.topology.workers.machinePools[name].taints`  |
 
@@ -106,9 +106,9 @@ Notes:
 | ID    | When | Rule                                                                                           | Result                                                                  |
 |-------|------|------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------|
 | MHC-1 | C/U  | a control plane health check requires `spec.controlPlane.machineInfrastructure` in the ClusterClass (ClusterClass available) | Forbidden `spec.topology.controlPlane.healthCheck` |
-| MHC-2 | C/U  | control plane health check values: `nodeStartupTimeoutSeconds` >= 30 or 0, `unhealthyExpressions` valid CEL, `unhealthyLessThanOrEqualTo` int or percentage | Invalid on the field |
+| MHC-2 | C/U  | control plane health check values: `nodeStartupTimeoutSeconds` >= 30 or 0, `unhealthyExpressions` valid CEL, `unhealthyLessThanOrEqualTo` non-negative int or percentage | Invalid on the field |
 | MHC-3 | C/U  | `enabled: true` requires a control plane health check in the topology or in the ClusterClass (ClusterClass available) | Forbidden `spec.topology.controlPlane.healthCheck.enabled` |
-| MHC-4 | C/U  | MachineDeployment health check values: as MHC-2, plus `remediation.maxInFlight` int or percentage | Invalid on the field |
+| MHC-4 | C/U  | MachineDeployment health check values: as MHC-2, plus `remediation.maxInFlight` non-negative int or percentage | Invalid on the field |
 | MHC-5 | C/U  | `enabled: true` requires a MachineDeployment health check in the topology or in its MachineDeploymentClass (ClusterClass available, class found) | Forbidden `spec.topology.workers.machineDeployments[name].healthCheck.enabled` |
 | MHC-6 | C/U  | a health check (control plane or MachineDeployment) with `enabled: false` and other values set | warning |
 

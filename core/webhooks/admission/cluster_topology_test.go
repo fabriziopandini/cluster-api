@@ -94,6 +94,32 @@ func TestClusterWebhookTopology(t *testing.T) {
 			},
 		},
 		{
+			name: "TOPO-4: reject negative MachineDeployment rollout values",
+			cluster: newTopologyCluster("v1.30.0",
+				withMachineDeployments(machineDeploymentTopology("md-0", "")),
+				func(c *clusterv1.Cluster) {
+					c.Spec.Topology.Workers.MachineDeployments[0].Rollout.Strategy.RollingUpdate.MaxUnavailable = new(intstr.FromInt32(-1))
+					c.Spec.Topology.Workers.MachineDeployments[0].Rollout.Strategy.RollingUpdate.MaxSurge = new(intstr.FromString("-10%"))
+				},
+			),
+			objects: []client.Object{newClusterClass("class1")},
+			wantErrs: []string{
+				`spec.topology.workers.machineDeployments[md-0].rollout.strategy.rollingUpdate.maxUnavailable: Invalid value: "-1": must be greater than or equal to 0`,
+				`spec.topology.workers.machineDeployments[md-0].rollout.strategy.rollingUpdate.maxSurge: Invalid value: "-10%": must be greater than or equal to 0`,
+			},
+		},
+		{
+			name: "TOPO-4: accept a MachineDeployment rollout with maxUnavailable 0 and maxSurge 1",
+			cluster: newTopologyCluster("v1.30.0",
+				withMachineDeployments(machineDeploymentTopology("md-0", "")),
+				func(c *clusterv1.Cluster) {
+					c.Spec.Topology.Workers.MachineDeployments[0].Rollout.Strategy.RollingUpdate.MaxUnavailable = new(intstr.FromInt32(0))
+					c.Spec.Topology.Workers.MachineDeployments[0].Rollout.Strategy.RollingUpdate.MaxSurge = new(intstr.FromInt32(1))
+				},
+			),
+			objects: []client.Object{newClusterClass("class1")},
+		},
+		{
 			name: "TOPO-5: reject a reserved control plane taint and the control plane taint on a MachineDeployment",
 			cluster: newTopologyCluster("v1.30.0",
 				func(c *clusterv1.Cluster) {
