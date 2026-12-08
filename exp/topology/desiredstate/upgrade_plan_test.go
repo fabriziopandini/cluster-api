@@ -99,16 +99,27 @@ func TestIsLowerThanMinVersion(t *testing.T) {
 }
 
 func TestComputeUpgradePlan(t *testing.T) {
+	// The Kubernetes versions of the ClusterClass used by the cases that compute a real upgrade plan.
+	clusterClassVersions := []string{"v1.31.2", "v1.32.4", "v1.33.1", "v1.34.0", "v1.35.0"}
+
+	// testWorker is a MachineDeployment/MachinePool, with the version it is running and, if pinned, the version it is pinned to.
+	type testWorker struct {
+		name           string
+		currentVersion string
+		pinnedVersion  string
+	}
+
 	tests := []struct {
 		name                             string
 		topologyVersion                  string
 		controlPlaneVersion              string
-		machineDeploymentVersion         string
-		machinePoolVersion               string
+		machineDeployments               []testWorker
+		machinePools                     []testWorker
 		F                                GetUpgradePlanFunc
 		wantControlPlaneUpgradePlan      []string
 		wantMachineDeploymentUpgradePlan []string
 		wantMachinePoolUpgradePlan       []string
+		wantMinWorkersVersion            *string
 		wantErr                          bool
 		wantErrMessage                   string
 	}{
@@ -118,11 +129,11 @@ func TestComputeUpgradePlan(t *testing.T) {
 			topologyVersion: "v1.33.1",
 		},
 		{
-			name:                     "No op if everything is up to date",
-			topologyVersion:          "v1.33.1",
-			controlPlaneVersion:      "v1.33.1",
-			machineDeploymentVersion: "v1.33.1",
-			machinePoolVersion:       "v1.33.1",
+			name:                "No op if everything is up to date",
+			topologyVersion:     "v1.33.1",
+			controlPlaneVersion: "v1.33.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.33.1"}},
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.33.1"}},
 		},
 
 		// validation errors
@@ -194,10 +205,10 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantErrMessage: "invalid ControlPlane upgrade plan: control plane upgrade plan must end with version v1.33.1, ends with v1.34.1 instead",
 		},
 		{
-			name:                     "Fails if control plane upgrade plan is returned but control plane is already up to date",
-			topologyVersion:          "v1.33.1",
-			controlPlaneVersion:      "v1.33.1",
-			machineDeploymentVersion: "v1.30.0",
+			name:                "Fails if control plane upgrade plan is returned but control plane is already up to date",
+			topologyVersion:     "v1.33.1",
+			controlPlaneVersion: "v1.33.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.30.0"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.33.1"}, nil, nil // control plane is already up to date
 			},
@@ -205,10 +216,10 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantErrMessage: "invalid ControlPlane upgrade plan: control plane is already at the desired version",
 		},
 		{
-			name:                     "Fails if workers plan has versions not included in control plane upgrade plan",
-			topologyVersion:          "v1.33.1",
-			controlPlaneVersion:      "v1.30.0",
-			machineDeploymentVersion: "v1.30.0",
+			name:                "Fails if workers plan has versions not included in control plane upgrade plan",
+			topologyVersion:     "v1.33.1",
+			controlPlaneVersion: "v1.30.0",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.30.0"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.31.1", "v1.32.0", "v1.33.1"}, []string{"v1.32.2"}, nil // v1.32.2 is not a version in the control plane upgrade plan
 			},
@@ -216,10 +227,10 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantErrMessage: "invalid workers upgrade plan: versions v1.32.2 doesn't match any versions in the control plane upgrade plan nor the control plane version",
 		},
 		{
-			name:                     "Fails if workers plan has versions in the wrong order",
-			topologyVersion:          "v1.33.1",
-			controlPlaneVersion:      "v1.30.0",
-			machineDeploymentVersion: "v1.30.0",
+			name:                "Fails if workers plan has versions in the wrong order",
+			topologyVersion:     "v1.33.1",
+			controlPlaneVersion: "v1.30.0",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.30.0"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.31.1", "v1.32.0", "v1.33.1"}, []string{"v1.33.1", "v1.32.0"}, nil // v1.33 -> v1.32 is a downgrade!
 			},
@@ -227,10 +238,10 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantErrMessage: "invalid workers upgrade plan, item 1; version v1.32.0 must be greater than v1.33.1",
 		},
 		{
-			name:                     "Fails if workers plan has invalid versions",
-			topologyVersion:          "v1.33.1",
-			controlPlaneVersion:      "v1.33.1",
-			machineDeploymentVersion: "v1.30.0",
+			name:                "Fails if workers plan has invalid versions",
+			topologyVersion:     "v1.33.1",
+			controlPlaneVersion: "v1.33.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.30.0"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return nil, []string{"foo"}, nil
 			},
@@ -238,10 +249,10 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantErrMessage: "invalid workers upgrade plan, item 0; failed to parse version foo: Invalid character(s) found in major number \"0foo\"",
 		},
 		{
-			name:                     "Fails if workers plan starts with the wrong minor (too old)",
-			topologyVersion:          "v1.33.1",
-			controlPlaneVersion:      "v1.33.1",
-			machineDeploymentVersion: "v1.30.0",
+			name:                "Fails if workers plan starts with the wrong minor (too old)",
+			topologyVersion:     "v1.33.1",
+			controlPlaneVersion: "v1.33.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.30.0"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return nil, []string{"v1.30.0"}, nil // v1.30.0 is the current min worker version
 			},
@@ -249,10 +260,10 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantErrMessage: "invalid workers upgrade plan, item 0; version v1.30.0 must be greater than v1.30.0",
 		},
 		{
-			name:                     "Fails if workers plan doesn't end with the target version (stops before the target version)",
-			topologyVersion:          "v1.33.1",
-			controlPlaneVersion:      "v1.33.1",
-			machineDeploymentVersion: "v1.30.0",
+			name:                "Fails if workers plan doesn't end with the target version (stops before the target version)",
+			topologyVersion:     "v1.33.1",
+			controlPlaneVersion: "v1.33.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.30.0"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return nil, []string{"v1.32.1"}, nil // v1.32.1 is before the target version
 			},
@@ -260,10 +271,10 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantErrMessage: "invalid workers upgrade plan; workers upgrade plan must end with version v1.33.1, ends with v1.32.1 instead",
 		},
 		{
-			name:                     "Fails if workers plan doesn't end with the target version (goes past the target version)",
-			topologyVersion:          "v1.33.1",
-			controlPlaneVersion:      "v1.33.1",
-			machineDeploymentVersion: "v1.31.0",
+			name:                "Fails if workers plan doesn't end with the target version (goes past the target version)",
+			topologyVersion:     "v1.33.1",
+			controlPlaneVersion: "v1.33.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.31.0"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return nil, []string{"v1.34.1"}, nil // v1.34.1 is past the target version
 			},
@@ -271,10 +282,10 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantErrMessage: "invalid workers upgrade plan; workers upgrade plan must end with version v1.33.1, ends with v1.34.1 instead",
 		},
 		{
-			name:                     "Fails if workers plan doesn't comply with Kubernetes version skew versions",
-			topologyVersion:          "v1.34.1",
-			controlPlaneVersion:      "v1.34.1",
-			machineDeploymentVersion: "v1.30.0",
+			name:                "Fails if workers plan doesn't comply with Kubernetes version skew versions",
+			topologyVersion:     "v1.34.1",
+			controlPlaneVersion: "v1.34.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.30.0"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return nil, []string{"v1.34.1"}, nil // workers cannot go from minor 30 to minor 34, an intermediate step is required
 			},
@@ -328,10 +339,10 @@ func TestComputeUpgradePlan(t *testing.T) {
 
 		// upgrade sequence 2: CP, MD (no MP); defer to the system computing the workers upgrade plan
 		{
-			name:                     "Return control plane and machine deployment upgrade plan with last version",
-			topologyVersion:          "v1.32.0",
-			controlPlaneVersion:      "v1.30.0",
-			machineDeploymentVersion: "v1.30.0",
+			name:                "Return control plane and machine deployment upgrade plan with last version",
+			topologyVersion:     "v1.32.0",
+			controlPlaneVersion: "v1.30.0",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.30.0"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.31.1", "v1.32.0"}, nil, nil
 			},
@@ -339,10 +350,10 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachineDeploymentUpgradePlan: []string{"v1.32.0"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan with last version (after CP upgrade to 1.31)",
-			topologyVersion:          "v1.32.0",
-			controlPlaneVersion:      "v1.31.1",
-			machineDeploymentVersion: "v1.30.0",
+			name:                "Return control plane and machine deployment upgrade plan with last version (after CP upgrade to 1.31)",
+			topologyVersion:     "v1.32.0",
+			controlPlaneVersion: "v1.31.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.30.0"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.32.0"}, nil, nil
 			},
@@ -350,10 +361,10 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachineDeploymentUpgradePlan: []string{"v1.32.0"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan with last version (after CP upgrade to 1.32)",
-			topologyVersion:          "v1.32.0",
-			controlPlaneVersion:      "v1.32.0",
-			machineDeploymentVersion: "v1.30.0",
+			name:                "Return control plane and machine deployment upgrade plan with last version (after CP upgrade to 1.32)",
+			topologyVersion:     "v1.32.0",
+			controlPlaneVersion: "v1.32.0",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.30.0"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return nil, nil, nil
 			},
@@ -361,10 +372,10 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachineDeploymentUpgradePlan: []string{"v1.32.0"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan with last version (after CP and MD upgrade to 1.32)",
-			topologyVersion:          "v1.32.0",
-			controlPlaneVersion:      "v1.32.0",
-			machineDeploymentVersion: "v1.32.0",
+			name:                "Return control plane and machine deployment upgrade plan with last version (after CP and MD upgrade to 1.32)",
+			topologyVersion:     "v1.32.0",
+			controlPlaneVersion: "v1.32.0",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.32.0"}},
 		},
 
 		// upgrade sequence 3: CP, MP (no MD); defer to the system computing the workers upgrade plan
@@ -372,7 +383,7 @@ func TestComputeUpgradePlan(t *testing.T) {
 			name:                "Return control plane and machine pool upgrade plan with last version",
 			topologyVersion:     "v1.32.0",
 			controlPlaneVersion: "v1.30.0",
-			machinePoolVersion:  "v1.30.0",
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.30.0"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.31.1", "v1.32.0"}, nil, nil
 			},
@@ -383,7 +394,7 @@ func TestComputeUpgradePlan(t *testing.T) {
 			name:                "Return control plane and machine pool upgrade plan with last version (after CP upgrade to 1.31)",
 			topologyVersion:     "v1.32.0",
 			controlPlaneVersion: "v1.31.1",
-			machinePoolVersion:  "v1.30.0",
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.30.0"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.32.0"}, nil, nil
 			},
@@ -394,7 +405,7 @@ func TestComputeUpgradePlan(t *testing.T) {
 			name:                "Return control plane and machine pool upgrade plan with last version (after CP upgrade to 1.32)",
 			topologyVersion:     "v1.32.0",
 			controlPlaneVersion: "v1.32.0",
-			machinePoolVersion:  "v1.30.0",
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.30.0"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return nil, nil, nil
 			},
@@ -405,16 +416,16 @@ func TestComputeUpgradePlan(t *testing.T) {
 			name:                "Return control plane and machine pool upgrade plan with last version (after CP and MP upgrade to 1.32)",
 			topologyVersion:     "v1.32.0",
 			controlPlaneVersion: "v1.32.0",
-			machinePoolVersion:  "v1.32.0",
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.32.0"}},
 		},
 
 		// upgrade sequence 3: CP, MD, MP; defer to the system computing the workers upgrade plan, an additional worker upgrade step required to respect version skew
 		{
-			name:                     "Return control plane and machine deployment upgrade plan with last version + version skew versions",
-			topologyVersion:          "v1.34.1",
-			controlPlaneVersion:      "v1.30.0",
-			machineDeploymentVersion: "v1.30.0",
-			machinePoolVersion:       "v1.30.0",
+			name:                "Return control plane and machine deployment upgrade plan with last version + version skew versions",
+			topologyVersion:     "v1.34.1",
+			controlPlaneVersion: "v1.30.0",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.30.0"}},
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.30.0"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.31.1", "v1.32.0", "v1.33.1", "v1.34.1"}, nil, nil
 			},
@@ -423,11 +434,11 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachinePoolUpgradePlan:       []string{"v1.33.1", "v1.34.1"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan with last version + version skew versions (after CP upgrade to 1.31)",
-			topologyVersion:          "v1.34.1",
-			controlPlaneVersion:      "v1.31.1",
-			machineDeploymentVersion: "v1.30.0",
-			machinePoolVersion:       "v1.30.0",
+			name:                "Return control plane and machine deployment upgrade plan with last version + version skew versions (after CP upgrade to 1.31)",
+			topologyVersion:     "v1.34.1",
+			controlPlaneVersion: "v1.31.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.30.0"}},
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.30.0"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.32.0", "v1.33.1", "v1.34.1"}, nil, nil
 			},
@@ -436,11 +447,11 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachinePoolUpgradePlan:       []string{"v1.33.1", "v1.34.1"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan with last version + version skew versions (after CP upgrade to 1.32)",
-			topologyVersion:          "v1.34.1",
-			controlPlaneVersion:      "v1.32.0",
-			machineDeploymentVersion: "v1.30.0",
-			machinePoolVersion:       "v1.30.0",
+			name:                "Return control plane and machine deployment upgrade plan with last version + version skew versions (after CP upgrade to 1.32)",
+			topologyVersion:     "v1.34.1",
+			controlPlaneVersion: "v1.32.0",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.30.0"}},
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.30.0"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.33.1", "v1.34.1"}, nil, nil
 			},
@@ -449,11 +460,11 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachinePoolUpgradePlan:       []string{"v1.33.1", "v1.34.1"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan with last version + version skew versions (after CP upgrade to 1.33)",
-			topologyVersion:          "v1.34.1",
-			controlPlaneVersion:      "v1.33.1",
-			machineDeploymentVersion: "v1.30.0",
-			machinePoolVersion:       "v1.30.0",
+			name:                "Return control plane and machine deployment upgrade plan with last version + version skew versions (after CP upgrade to 1.33)",
+			topologyVersion:     "v1.34.1",
+			controlPlaneVersion: "v1.33.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.30.0"}},
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.30.0"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.34.1"}, nil, nil
 			},
@@ -462,11 +473,11 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachinePoolUpgradePlan:       []string{"v1.33.1", "v1.34.1"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan with last version + version skew versions (after CP and MD upgrade to 1.33)",
-			topologyVersion:          "v1.34.1",
-			controlPlaneVersion:      "v1.33.1",
-			machineDeploymentVersion: "v1.33.1",
-			machinePoolVersion:       "v1.30.0",
+			name:                "Return control plane and machine deployment upgrade plan with last version + version skew versions (after CP and MD upgrade to 1.33)",
+			topologyVersion:     "v1.34.1",
+			controlPlaneVersion: "v1.33.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.33.1"}},
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.30.0"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.34.1"}, nil, nil
 			},
@@ -475,11 +486,11 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachinePoolUpgradePlan:       []string{"v1.33.1", "v1.34.1"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan with last version + version skew versions (after CP, MD and MP upgrade to 1.33)",
-			topologyVersion:          "v1.34.1",
-			controlPlaneVersion:      "v1.33.1",
-			machineDeploymentVersion: "v1.33.1",
-			machinePoolVersion:       "v1.33.1",
+			name:                "Return control plane and machine deployment upgrade plan with last version + version skew versions (after CP, MD and MP upgrade to 1.33)",
+			topologyVersion:     "v1.34.1",
+			controlPlaneVersion: "v1.33.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.33.1"}},
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.33.1"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.34.1"}, nil, nil
 			},
@@ -488,11 +499,11 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachinePoolUpgradePlan:       []string{"v1.34.1"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan with last version + version skew versions (after CP upgrade to 1.34)",
-			topologyVersion:          "v1.34.1",
-			controlPlaneVersion:      "v1.34.1",
-			machineDeploymentVersion: "v1.33.1",
-			machinePoolVersion:       "v1.33.1",
+			name:                "Return control plane and machine deployment upgrade plan with last version + version skew versions (after CP upgrade to 1.34)",
+			topologyVersion:     "v1.34.1",
+			controlPlaneVersion: "v1.34.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.33.1"}},
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.33.1"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return nil, nil, nil
 			},
@@ -501,11 +512,11 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachinePoolUpgradePlan:       []string{"v1.34.1"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan with last version + version skew versions (after CP and MD upgrade to 1.34)",
-			topologyVersion:          "v1.34.1",
-			controlPlaneVersion:      "v1.34.1",
-			machineDeploymentVersion: "v1.34.1",
-			machinePoolVersion:       "v1.33.1",
+			name:                "Return control plane and machine deployment upgrade plan with last version + version skew versions (after CP and MD upgrade to 1.34)",
+			topologyVersion:     "v1.34.1",
+			controlPlaneVersion: "v1.34.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.34.1"}},
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.33.1"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return nil, nil, nil
 			},
@@ -514,20 +525,20 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachinePoolUpgradePlan:       []string{"v1.34.1"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan with last version + version skew versions (after CP, MD and MP upgrade to 1.34)",
-			topologyVersion:          "v1.34.1",
-			controlPlaneVersion:      "v1.34.1",
-			machineDeploymentVersion: "v1.34.1",
-			machinePoolVersion:       "v1.34.1",
+			name:                "Return control plane and machine deployment upgrade plan with last version + version skew versions (after CP, MD and MP upgrade to 1.34)",
+			topologyVersion:     "v1.34.1",
+			controlPlaneVersion: "v1.34.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.34.1"}},
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.34.1"}},
 		},
 
 		// upgrade sequence 4: CP, MD, MP; workers upgrade plan provided, force worker upgrades to an intermediate K8s version (even if not necessary)
 		{
-			name:                     "Return control plane and machine deployment upgrade plan custom worker version + last version",
-			topologyVersion:          "v1.33.1",
-			controlPlaneVersion:      "v1.30.0",
-			machineDeploymentVersion: "v1.30.0",
-			machinePoolVersion:       "v1.30.0",
+			name:                "Return control plane and machine deployment upgrade plan custom worker version + last version",
+			topologyVersion:     "v1.33.1",
+			controlPlaneVersion: "v1.30.0",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.30.0"}},
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.30.0"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.31.1", "v1.32.0", "v1.33.1"}, []string{"v1.31.1", "v1.33.1"}, nil
 			},
@@ -536,11 +547,11 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachinePoolUpgradePlan:       []string{"v1.31.1", "v1.33.1"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan custom worker version + last version (after CP upgrade to v1.31)",
-			topologyVersion:          "v1.33.1",
-			controlPlaneVersion:      "v1.31.1",
-			machineDeploymentVersion: "v1.30.0",
-			machinePoolVersion:       "v1.30.0",
+			name:                "Return control plane and machine deployment upgrade plan custom worker version + last version (after CP upgrade to v1.31)",
+			topologyVersion:     "v1.33.1",
+			controlPlaneVersion: "v1.31.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.30.0"}},
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.30.0"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.32.0", "v1.33.1"}, []string{"v1.31.1", "v1.33.1"}, nil
 			},
@@ -549,11 +560,11 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachinePoolUpgradePlan:       []string{"v1.31.1", "v1.33.1"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan custom worker version + last version (after CP and MD upgrade to v1.31)",
-			topologyVersion:          "v1.33.1",
-			controlPlaneVersion:      "v1.31.1",
-			machineDeploymentVersion: "v1.31.1",
-			machinePoolVersion:       "v1.30.0",
+			name:                "Return control plane and machine deployment upgrade plan custom worker version + last version (after CP and MD upgrade to v1.31)",
+			topologyVersion:     "v1.33.1",
+			controlPlaneVersion: "v1.31.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.31.1"}},
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.30.0"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.32.0", "v1.33.1"}, []string{"v1.31.1", "v1.33.1"}, nil
 			},
@@ -562,11 +573,11 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachinePoolUpgradePlan:       []string{"v1.31.1", "v1.33.1"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan custom worker version + last version (after CP, MD and MP upgrade to v1.31)",
-			topologyVersion:          "v1.33.1",
-			controlPlaneVersion:      "v1.31.1",
-			machineDeploymentVersion: "v1.31.1",
-			machinePoolVersion:       "v1.31.1",
+			name:                "Return control plane and machine deployment upgrade plan custom worker version + last version (after CP, MD and MP upgrade to v1.31)",
+			topologyVersion:     "v1.33.1",
+			controlPlaneVersion: "v1.31.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.31.1"}},
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.31.1"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.32.0", "v1.33.1"}, []string{"v1.33.1"}, nil
 			},
@@ -575,11 +586,11 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachinePoolUpgradePlan:       []string{"v1.33.1"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan custom worker version + last version (after CP upgrade to v1.32)",
-			topologyVersion:          "v1.33.1",
-			controlPlaneVersion:      "v1.32.0",
-			machineDeploymentVersion: "v1.31.1",
-			machinePoolVersion:       "v1.31.1",
+			name:                "Return control plane and machine deployment upgrade plan custom worker version + last version (after CP upgrade to v1.32)",
+			topologyVersion:     "v1.33.1",
+			controlPlaneVersion: "v1.32.0",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.31.1"}},
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.31.1"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.33.1"}, []string{"v1.33.1"}, nil
 			},
@@ -588,11 +599,11 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachinePoolUpgradePlan:       []string{"v1.33.1"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan custom worker version + last version (after CP upgrade to v1.33)",
-			topologyVersion:          "v1.33.1",
-			controlPlaneVersion:      "v1.33.1",
-			machineDeploymentVersion: "v1.31.1",
-			machinePoolVersion:       "v1.31.1",
+			name:                "Return control plane and machine deployment upgrade plan custom worker version + last version (after CP upgrade to v1.33)",
+			topologyVersion:     "v1.33.1",
+			controlPlaneVersion: "v1.33.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.31.1"}},
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.31.1"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return nil, []string{"v1.33.1"}, nil
 			},
@@ -601,11 +612,11 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachinePoolUpgradePlan:       []string{"v1.33.1"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan custom worker version + last version (after CP and MD upgrade to v1.33)",
-			topologyVersion:          "v1.33.1",
-			controlPlaneVersion:      "v1.33.1",
-			machineDeploymentVersion: "v1.33.1",
-			machinePoolVersion:       "v1.31.1",
+			name:                "Return control plane and machine deployment upgrade plan custom worker version + last version (after CP and MD upgrade to v1.33)",
+			topologyVersion:     "v1.33.1",
+			controlPlaneVersion: "v1.33.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.33.1"}},
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.31.1"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return nil, []string{"v1.33.1"}, nil
 			},
@@ -614,20 +625,20 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachinePoolUpgradePlan:       []string{"v1.33.1"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan custom worker version + last version (after CP, MD and MP upgrade to v1.33)",
-			topologyVersion:          "v1.33.1",
-			controlPlaneVersion:      "v1.33.1",
-			machineDeploymentVersion: "v1.33.1",
-			machinePoolVersion:       "v1.33.1",
+			name:                "Return control plane and machine deployment upgrade plan custom worker version + last version (after CP, MD and MP upgrade to v1.33)",
+			topologyVersion:     "v1.33.1",
+			controlPlaneVersion: "v1.33.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.33.1"}},
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.33.1"}},
 		},
 
 		// upgrade sequence 5: CP, MD, MP; workers upgrade plan provided, force worker upgrades to an intermediate K8s version (even if not necessary) + additional worker upgrade to respect version skew
 		{
-			name:                     "Return control plane and machine deployment upgrade plan with custom worker version + version skew versions + last version",
-			topologyVersion:          "v1.35.2",
-			controlPlaneVersion:      "v1.30.0",
-			machineDeploymentVersion: "v1.30.0",
-			machinePoolVersion:       "v1.30.0",
+			name:                "Return control plane and machine deployment upgrade plan with custom worker version + version skew versions + last version",
+			topologyVersion:     "v1.35.2",
+			controlPlaneVersion: "v1.30.0",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.30.0"}},
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.30.0"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.31.1", "v1.32.0", "v1.33.1", "v1.34.2", "v1.35.2"}, []string{"v1.31.1", "v1.34.2", "v1.35.2"}, nil
 			},
@@ -636,11 +647,11 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachinePoolUpgradePlan:       []string{"v1.31.1", "v1.34.2", "v1.35.2"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan with custom worker version + version skew versions + last version (after CP upgrade to v1.31)",
-			topologyVersion:          "v1.35.2",
-			controlPlaneVersion:      "v1.31.1",
-			machineDeploymentVersion: "v1.30.0",
-			machinePoolVersion:       "v1.30.0",
+			name:                "Return control plane and machine deployment upgrade plan with custom worker version + version skew versions + last version (after CP upgrade to v1.31)",
+			topologyVersion:     "v1.35.2",
+			controlPlaneVersion: "v1.31.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.30.0"}},
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.30.0"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.32.0", "v1.33.1", "v1.34.2", "v1.35.2"}, []string{"v1.31.1", "v1.34.2", "v1.35.2"}, nil
 			},
@@ -649,11 +660,11 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachinePoolUpgradePlan:       []string{"v1.31.1", "v1.34.2", "v1.35.2"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan with custom worker version + version skew versions + last version (after CP and MD upgrade to v1.31)",
-			topologyVersion:          "v1.35.2",
-			controlPlaneVersion:      "v1.31.1",
-			machineDeploymentVersion: "v1.31.1",
-			machinePoolVersion:       "v1.30.0",
+			name:                "Return control plane and machine deployment upgrade plan with custom worker version + version skew versions + last version (after CP and MD upgrade to v1.31)",
+			topologyVersion:     "v1.35.2",
+			controlPlaneVersion: "v1.31.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.31.1"}},
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.30.0"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.32.0", "v1.33.1", "v1.34.2", "v1.35.2"}, []string{"v1.31.1", "v1.34.2", "v1.35.2"}, nil
 			},
@@ -662,11 +673,11 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachinePoolUpgradePlan:       []string{"v1.31.1", "v1.34.2", "v1.35.2"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan with custom worker version + version skew versions + last version (after CP, MD and MP upgrade to v1.31)",
-			topologyVersion:          "v1.35.2",
-			controlPlaneVersion:      "v1.31.1",
-			machineDeploymentVersion: "v1.31.1",
-			machinePoolVersion:       "v1.31.1",
+			name:                "Return control plane and machine deployment upgrade plan with custom worker version + version skew versions + last version (after CP, MD and MP upgrade to v1.31)",
+			topologyVersion:     "v1.35.2",
+			controlPlaneVersion: "v1.31.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.31.1"}},
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.31.1"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.32.0", "v1.33.1", "v1.34.2", "v1.35.2"}, []string{"v1.34.2", "v1.35.2"}, nil
 			},
@@ -675,11 +686,11 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachinePoolUpgradePlan:       []string{"v1.34.2", "v1.35.2"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan with custom worker version + version skew versions + last version (after CP upgrade to v1.32)",
-			topologyVersion:          "v1.35.2",
-			controlPlaneVersion:      "v1.32.0",
-			machineDeploymentVersion: "v1.31.1",
-			machinePoolVersion:       "v1.31.1",
+			name:                "Return control plane and machine deployment upgrade plan with custom worker version + version skew versions + last version (after CP upgrade to v1.32)",
+			topologyVersion:     "v1.35.2",
+			controlPlaneVersion: "v1.32.0",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.31.1"}},
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.31.1"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.33.1", "v1.34.2", "v1.35.2"}, []string{"v1.34.2", "v1.35.2"}, nil
 			},
@@ -688,11 +699,11 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachinePoolUpgradePlan:       []string{"v1.34.2", "v1.35.2"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan with custom worker version + version skew versions + last version (after CP upgrade to v1.33)",
-			topologyVersion:          "v1.35.2",
-			controlPlaneVersion:      "v1.33.1",
-			machineDeploymentVersion: "v1.31.1",
-			machinePoolVersion:       "v1.31.1",
+			name:                "Return control plane and machine deployment upgrade plan with custom worker version + version skew versions + last version (after CP upgrade to v1.33)",
+			topologyVersion:     "v1.35.2",
+			controlPlaneVersion: "v1.33.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.31.1"}},
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.31.1"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.34.2", "v1.35.2"}, []string{"v1.34.2", "v1.35.2"}, nil
 			},
@@ -701,11 +712,11 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachinePoolUpgradePlan:       []string{"v1.34.2", "v1.35.2"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan with custom worker version + version skew versions + last version (after CP upgrade to v1.34)",
-			topologyVersion:          "v1.35.2",
-			controlPlaneVersion:      "v1.34.2",
-			machineDeploymentVersion: "v1.31.1",
-			machinePoolVersion:       "v1.31.1",
+			name:                "Return control plane and machine deployment upgrade plan with custom worker version + version skew versions + last version (after CP upgrade to v1.34)",
+			topologyVersion:     "v1.35.2",
+			controlPlaneVersion: "v1.34.2",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.31.1"}},
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.31.1"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.35.2"}, []string{"v1.34.2", "v1.35.2"}, nil
 			},
@@ -714,11 +725,11 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachinePoolUpgradePlan:       []string{"v1.34.2", "v1.35.2"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan with custom worker version + version skew versions + last version (after CP and MD upgrade to v1.34)",
-			topologyVersion:          "v1.35.2",
-			controlPlaneVersion:      "v1.34.2",
-			machineDeploymentVersion: "v1.34.2",
-			machinePoolVersion:       "v1.31.1",
+			name:                "Return control plane and machine deployment upgrade plan with custom worker version + version skew versions + last version (after CP and MD upgrade to v1.34)",
+			topologyVersion:     "v1.35.2",
+			controlPlaneVersion: "v1.34.2",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.34.2"}},
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.31.1"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.35.2"}, []string{"v1.34.2", "v1.35.2"}, nil
 			},
@@ -727,11 +738,11 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachinePoolUpgradePlan:       []string{"v1.34.2", "v1.35.2"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan with custom worker version + version skew versions + last version (after CP, MD and MP upgrade to v1.34)",
-			topologyVersion:          "v1.35.2",
-			controlPlaneVersion:      "v1.34.2",
-			machineDeploymentVersion: "v1.34.2",
-			machinePoolVersion:       "v1.34.2",
+			name:                "Return control plane and machine deployment upgrade plan with custom worker version + version skew versions + last version (after CP, MD and MP upgrade to v1.34)",
+			topologyVersion:     "v1.35.2",
+			controlPlaneVersion: "v1.34.2",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.34.2"}},
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.34.2"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.35.2"}, []string{"v1.35.2"}, nil
 			},
@@ -740,11 +751,11 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachinePoolUpgradePlan:       []string{"v1.35.2"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan with custom worker version + version skew versions + last version (after CP upgrade to v1.35)",
-			topologyVersion:          "v1.35.2",
-			controlPlaneVersion:      "v1.35.2",
-			machineDeploymentVersion: "v1.34.2",
-			machinePoolVersion:       "v1.34.2",
+			name:                "Return control plane and machine deployment upgrade plan with custom worker version + version skew versions + last version (after CP upgrade to v1.35)",
+			topologyVersion:     "v1.35.2",
+			controlPlaneVersion: "v1.35.2",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.34.2"}},
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.34.2"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return nil, []string{"v1.35.2"}, nil
 			},
@@ -753,11 +764,11 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachinePoolUpgradePlan:       []string{"v1.35.2"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan with custom worker version + version skew versions + last version (after CP and MD upgrade to v1.35)",
-			topologyVersion:          "v1.35.2",
-			controlPlaneVersion:      "v1.35.2",
-			machineDeploymentVersion: "v1.35.2",
-			machinePoolVersion:       "v1.34.2",
+			name:                "Return control plane and machine deployment upgrade plan with custom worker version + version skew versions + last version (after CP and MD upgrade to v1.35)",
+			topologyVersion:     "v1.35.2",
+			controlPlaneVersion: "v1.35.2",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.35.2"}},
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.34.2"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return nil, []string{"v1.35.2"}, nil
 			},
@@ -766,20 +777,20 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachinePoolUpgradePlan:       []string{"v1.35.2"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan with custom worker version + version skew versions + last version (after CP, MD and MP upgrade to v1.35)",
-			topologyVersion:          "v1.35.2",
-			controlPlaneVersion:      "v1.35.2",
-			machineDeploymentVersion: "v1.35.2",
-			machinePoolVersion:       "v1.35.2",
+			name:                "Return control plane and machine deployment upgrade plan with custom worker version + version skew versions + last version (after CP, MD and MP upgrade to v1.35)",
+			topologyVersion:     "v1.35.2",
+			controlPlaneVersion: "v1.35.2",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.35.2"}},
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.35.2"}},
 		},
 
 		// allows upgrades plans with many patch version for the same minor
 		{
-			name:                     "Return control plane and machine deployment upgrade plan with last version + version skew versions",
-			topologyVersion:          "v1.34.1",
-			controlPlaneVersion:      "v1.30.0",
-			machineDeploymentVersion: "v1.30.0",
-			machinePoolVersion:       "v1.30.0",
+			name:                "Return control plane and machine deployment upgrade plan with last version + version skew versions",
+			topologyVersion:     "v1.34.1",
+			controlPlaneVersion: "v1.30.0",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.30.0"}},
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.30.0"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.31.1", "v1.31.2", "v1.32.0", "v1.33.1", "v1.33.2", "v1.34.1"}, nil, nil
 			},
@@ -790,11 +801,11 @@ func TestComputeUpgradePlan(t *testing.T) {
 
 		// allows upgrades with pre-release versions
 		{
-			name:                     "Return control plane and machine deployment upgrade plan with last version + version skew versions",
-			topologyVersion:          "v1.34.1",
-			controlPlaneVersion:      "v1.30.0",
-			machineDeploymentVersion: "v1.30.0",
-			machinePoolVersion:       "v1.30.0",
+			name:                "Return control plane and machine deployment upgrade plan with last version + version skew versions",
+			topologyVersion:     "v1.34.1",
+			controlPlaneVersion: "v1.30.0",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.30.0"}},
+			machinePools:        []testWorker{{name: "mp1", currentVersion: "v1.30.0"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.31.1", "v1.32.0", "v1.33.2", "v1.34.1-beta.0", "v1.34.1-rc.0", "v1.34.1"}, nil, nil
 			},
@@ -805,10 +816,10 @@ func TestComputeUpgradePlan(t *testing.T) {
 
 		// upgrade sequence 6: when using build tags
 		{
-			name:                     "Return control plane and machine deployment upgrade plan when using build tags",
-			topologyVersion:          "v1.32.1+foo.1-bar.1",
-			controlPlaneVersion:      "v1.30.0+foo.1-bar.1",
-			machineDeploymentVersion: "v1.30.0+foo.1-bar.1",
+			name:                "Return control plane and machine deployment upgrade plan when using build tags",
+			topologyVersion:     "v1.32.1+foo.1-bar.1",
+			controlPlaneVersion: "v1.30.0+foo.1-bar.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.30.0+foo.1-bar.1"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.31.1+foo.1-bar.1", "v1.31.1+foo.2-bar.1", "v1.32.1+foo.1-bar.1"}, nil, nil
 			},
@@ -816,10 +827,10 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachineDeploymentUpgradePlan: []string{"v1.32.1+foo.1-bar.1"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan when using build tags (after CP upgrade to v1.31.1+foo.1-bar.1)",
-			topologyVersion:          "v1.32.1+foo.1-bar.1",
-			controlPlaneVersion:      "v1.31.1+foo.1-bar.1",
-			machineDeploymentVersion: "v1.30.0+foo.1-bar.1",
+			name:                "Return control plane and machine deployment upgrade plan when using build tags (after CP upgrade to v1.31.1+foo.1-bar.1)",
+			topologyVersion:     "v1.32.1+foo.1-bar.1",
+			controlPlaneVersion: "v1.31.1+foo.1-bar.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.30.0+foo.1-bar.1"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.31.1+foo.2-bar.1", "v1.32.1+foo.1-bar.1"}, nil, nil
 			},
@@ -827,10 +838,10 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachineDeploymentUpgradePlan: []string{"v1.32.1+foo.1-bar.1"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan when using build tags (after CP upgrade to v1.31.1+foo.2-bar.1)",
-			topologyVersion:          "v1.32.1+foo.1-bar.1",
-			controlPlaneVersion:      "v1.31.1+foo.2-bar.1",
-			machineDeploymentVersion: "v1.30.0+foo.1-bar.1",
+			name:                "Return control plane and machine deployment upgrade plan when using build tags (after CP upgrade to v1.31.1+foo.2-bar.1)",
+			topologyVersion:     "v1.32.1+foo.1-bar.1",
+			controlPlaneVersion: "v1.31.1+foo.2-bar.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.30.0+foo.1-bar.1"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.32.1+foo.1-bar.1"}, nil, nil
 			},
@@ -838,10 +849,10 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachineDeploymentUpgradePlan: []string{"v1.32.1+foo.1-bar.1"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan when using build tags (after CP upgrade to v1.32.1+foo.1-bar.1)",
-			topologyVersion:          "v1.32.1+foo.1-bar.1",
-			controlPlaneVersion:      "v1.32.1+foo.1-bar.1",
-			machineDeploymentVersion: "v1.30.0+foo.1-bar.1",
+			name:                "Return control plane and machine deployment upgrade plan when using build tags (after CP upgrade to v1.32.1+foo.1-bar.1)",
+			topologyVersion:     "v1.32.1+foo.1-bar.1",
+			controlPlaneVersion: "v1.32.1+foo.1-bar.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.30.0+foo.1-bar.1"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return nil, nil, nil
 			},
@@ -849,10 +860,10 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachineDeploymentUpgradePlan: []string{"v1.32.1+foo.1-bar.1"},
 		},
 		{
-			name:                     "Return control plane and machine deployment upgrade plan when using build tags (after CP and MD upgrade to v1.32.1+foo.1-bar.1)",
-			topologyVersion:          "v1.32.1+foo.1-bar.1",
-			controlPlaneVersion:      "v1.32.1+foo.1-bar.1",
-			machineDeploymentVersion: "v1.32.1+foo.1-bar.1",
+			name:                "Return control plane and machine deployment upgrade plan when using build tags (after CP and MD upgrade to v1.32.1+foo.1-bar.1)",
+			topologyVersion:     "v1.32.1+foo.1-bar.1",
+			controlPlaneVersion: "v1.32.1+foo.1-bar.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.32.1+foo.1-bar.1"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return nil, nil, nil
 			},
@@ -860,12 +871,201 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachineDeploymentUpgradePlan: nil,
 		},
 
+		// multiple MachineDeployments/MachinePools, none of them pinned: the min workers version is the lowest one, and the
+		// workers plan is shared by MachineDeployments and MachinePools. The pinned workers cases below show what changes when
+		// the same workers are pinned.
+		{
+			name:                "MachineDeployment lagging behind the skew, not pinned, forces the workers to go through v1.34.0",
+			topologyVersion:     "v1.35.0",
+			controlPlaneVersion: "v1.33.1",
+			machineDeployments: []testWorker{
+				{name: "md-lagging", currentVersion: "v1.31.2"},
+				{name: "md-topology", currentVersion: "v1.33.1"},
+			},
+			F:                                GetUpgradePlanFromClusterClassVersions(clusterClassVersions),
+			wantMinWorkersVersion:            new("v1.31.2"),
+			wantControlPlaneUpgradePlan:      []string{"v1.34.0", "v1.35.0"},
+			wantMachineDeploymentUpgradePlan: []string{"v1.34.0", "v1.35.0"},
+		},
+		{
+			name:                "MachinePool lagging behind the skew, not pinned, forces the workers to go through v1.34.0",
+			topologyVersion:     "v1.35.0",
+			controlPlaneVersion: "v1.33.1",
+			machinePools: []testWorker{
+				{name: "mp-lagging", currentVersion: "v1.31.2"},
+				{name: "mp-topology", currentVersion: "v1.33.1"},
+			},
+			F:                           GetUpgradePlanFromClusterClassVersions(clusterClassVersions),
+			wantMinWorkersVersion:       new("v1.31.2"),
+			wantControlPlaneUpgradePlan: []string{"v1.34.0", "v1.35.0"},
+			wantMachinePoolUpgradePlan:  []string{"v1.34.0", "v1.35.0"},
+		},
+
+		// multiple MachineDeployments/MachinePools with pinned ones: pinned workers are not part of the upgrade sequence of the
+		// Cluster, so they never contribute to the min workers version, and never get a workers upgrade plan.
+		{
+			name:                "Pinned MachineDeployment lagging behind the skew does not force intermediate workers steps",
+			topologyVersion:     "v1.35.0",
+			controlPlaneVersion: "v1.33.1",
+			machineDeployments: []testWorker{
+				{name: "md-pinned", currentVersion: "v1.31.2", pinnedVersion: "v1.31.2"},
+				{name: "md-topology", currentVersion: "v1.33.1"},
+			},
+			F:                                GetUpgradePlanFromClusterClassVersions(clusterClassVersions),
+			wantMinWorkersVersion:            new("v1.33.1"),
+			wantControlPlaneUpgradePlan:      []string{"v1.34.0", "v1.35.0"},
+			wantMachineDeploymentUpgradePlan: []string{"v1.35.0"},
+		},
+		{
+			name:                "Pinned MachinePool lagging behind the skew does not force intermediate workers steps",
+			topologyVersion:     "v1.35.0",
+			controlPlaneVersion: "v1.33.1",
+			machinePools: []testWorker{
+				{name: "mp-pinned", currentVersion: "v1.31.2", pinnedVersion: "v1.31.2"},
+				{name: "mp-topology", currentVersion: "v1.33.1"},
+			},
+			F:                           GetUpgradePlanFromClusterClassVersions(clusterClassVersions),
+			wantMinWorkersVersion:       new("v1.33.1"),
+			wantControlPlaneUpgradePlan: []string{"v1.34.0", "v1.35.0"},
+			wantMachinePoolUpgradePlan:  []string{"v1.35.0"},
+		},
+		{
+			name:                "The workers plan is shared: a MachinePool following the Cluster and lagging behind drives the plan of the MachineDeployments too, a pinned MachineDeployment does not",
+			topologyVersion:     "v1.35.0",
+			controlPlaneVersion: "v1.33.1",
+			machineDeployments: []testWorker{
+				{name: "md-pinned", currentVersion: "v1.30.0", pinnedVersion: "v1.30.0"},
+				{name: "md-topology", currentVersion: "v1.33.1"},
+			},
+			machinePools: []testWorker{
+				{name: "mp-lagging", currentVersion: "v1.31.2"},
+			},
+			F:                                GetUpgradePlanFromClusterClassVersions(clusterClassVersions),
+			wantMinWorkersVersion:            new("v1.31.2"),
+			wantControlPlaneUpgradePlan:      []string{"v1.34.0", "v1.35.0"},
+			wantMachineDeploymentUpgradePlan: []string{"v1.34.0", "v1.35.0"},
+			wantMachinePoolUpgradePlan:       []string{"v1.34.0", "v1.35.0"},
+		},
+		{
+			name:                "Min workers version is the lowest one among the MachineDeployments and MachinePools following the Cluster, pinned ones are ignored even if lower",
+			topologyVersion:     "v1.33.1",
+			controlPlaneVersion: "v1.32.0",
+			machineDeployments: []testWorker{
+				{name: "md-pinned", currentVersion: "v1.29.0", pinnedVersion: "v1.29.0"},
+				{name: "md-1", currentVersion: "v1.32.0"},
+				{name: "md-2", currentVersion: "v1.31.0"},
+			},
+			machinePools: []testWorker{
+				{name: "mp-pinned", currentVersion: "v1.28.0", pinnedVersion: "v1.28.0"},
+				{name: "mp-1", currentVersion: "v1.30.0"},
+			},
+			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
+				return []string{"v1.33.1"}, []string{"v1.33.1"}, nil
+			},
+			wantMinWorkersVersion:            new("v1.30.0"),
+			wantControlPlaneUpgradePlan:      []string{"v1.33.1"},
+			wantMachineDeploymentUpgradePlan: []string{"v1.33.1"},
+			wantMachinePoolUpgradePlan:       []string{"v1.33.1"},
+		},
+		{
+			name:                "Pin equal to the Cluster version is still a pin: a lagging MachineDeployment following the Cluster drives the plan",
+			topologyVersion:     "v1.33.1",
+			controlPlaneVersion: "v1.32.0",
+			machineDeployments: []testWorker{
+				{name: "md-pinned", currentVersion: "v1.33.1", pinnedVersion: "v1.33.1"},
+				{name: "md-topology", currentVersion: "v1.31.0"},
+			},
+			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
+				return []string{"v1.33.1"}, []string{"v1.33.1"}, nil
+			},
+			wantMinWorkersVersion:            new("v1.31.0"),
+			wantControlPlaneUpgradePlan:      []string{"v1.33.1"},
+			wantMachineDeploymentUpgradePlan: []string{"v1.33.1"},
+		},
+		{
+			name:                "No workers upgrade plan if all the MachineDeployments are pinned, the control plane is upgraded alone",
+			topologyVersion:     "v1.33.1",
+			controlPlaneVersion: "v1.32.0",
+			machineDeployments: []testWorker{
+				{name: "md-pinned-1", currentVersion: "v1.30.0", pinnedVersion: "v1.30.0"},
+				{name: "md-pinned-2", currentVersion: "v1.31.0", pinnedVersion: "v1.31.0"},
+			},
+			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
+				return []string{"v1.33.1"}, nil, nil
+			},
+			wantMinWorkersVersion:       new(""),
+			wantControlPlaneUpgradePlan: []string{"v1.33.1"},
+		},
+		{
+			name:                "No workers upgrade plan if all the MachinePools are pinned, the control plane is upgraded alone",
+			topologyVersion:     "v1.33.1",
+			controlPlaneVersion: "v1.32.0",
+			machinePools: []testWorker{
+				{name: "mp-pinned-1", currentVersion: "v1.30.0", pinnedVersion: "v1.30.0"},
+				{name: "mp-pinned-2", currentVersion: "v1.31.0", pinnedVersion: "v1.31.0"},
+			},
+			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
+				return []string{"v1.33.1"}, nil, nil
+			},
+			wantMinWorkersVersion:       new(""),
+			wantControlPlaneUpgradePlan: []string{"v1.33.1"},
+		},
+		{
+			name:                "Pinned MachineDeployments and MachinePools only: the control plane is upgraded alone",
+			topologyVersion:     "v1.33.1",
+			controlPlaneVersion: "v1.32.0",
+			machineDeployments:  []testWorker{{name: "md-pinned", currentVersion: "v1.30.0", pinnedVersion: "v1.30.0"}},
+			machinePools:        []testWorker{{name: "mp-pinned", currentVersion: "v1.31.0", pinnedVersion: "v1.31.0"}},
+			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
+				return []string{"v1.33.1"}, nil, nil
+			},
+			wantMinWorkersVersion:       new(""),
+			wantControlPlaneUpgradePlan: []string{"v1.33.1"},
+		},
+		{
+			name:                "Pinned MachineDeployment and MachinePool following the Cluster: only the kind with workers following the Cluster gets the workers plan (MachinePools)",
+			topologyVersion:     "v1.33.1",
+			controlPlaneVersion: "v1.32.0",
+			machineDeployments:  []testWorker{{name: "md-pinned", currentVersion: "v1.30.0", pinnedVersion: "v1.30.0"}},
+			machinePools:        []testWorker{{name: "mp-topology", currentVersion: "v1.32.0"}},
+			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
+				return []string{"v1.33.1"}, []string{"v1.33.1"}, nil
+			},
+			wantMinWorkersVersion:       new("v1.32.0"),
+			wantControlPlaneUpgradePlan: []string{"v1.33.1"},
+			wantMachinePoolUpgradePlan:  []string{"v1.33.1"},
+		},
+		{
+			name:                "Pinned MachinePool and MachineDeployment following the Cluster: only the kind with workers following the Cluster gets the workers plan (MachineDeployments)",
+			topologyVersion:     "v1.33.1",
+			controlPlaneVersion: "v1.32.0",
+			machineDeployments:  []testWorker{{name: "md-topology", currentVersion: "v1.32.0"}},
+			machinePools:        []testWorker{{name: "mp-pinned", currentVersion: "v1.30.0", pinnedVersion: "v1.30.0"}},
+			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
+				return []string{"v1.33.1"}, []string{"v1.33.1"}, nil
+			},
+			wantMinWorkersVersion:            new("v1.32.0"),
+			wantControlPlaneUpgradePlan:      []string{"v1.33.1"},
+			wantMachineDeploymentUpgradePlan: []string{"v1.33.1"},
+		},
+		{
+			name:                "No op if the control plane and the workers following the Cluster are at the desired version, pinned workers lagging behind are ignored",
+			topologyVersion:     "v1.33.1",
+			controlPlaneVersion: "v1.33.1",
+			machineDeployments: []testWorker{
+				{name: "md-pinned", currentVersion: "v1.31.0", pinnedVersion: "v1.31.0"},
+				{name: "md-topology", currentVersion: "v1.33.1"},
+			},
+			machinePools:          []testWorker{{name: "mp-pinned", currentVersion: "v1.30.0", pinnedVersion: "v1.30.0"}},
+			wantMinWorkersVersion: new("v1.33.1"),
+		},
+
 		// fails if control plane plan and workers upgrade plan do not agree on ordering of version with the same major.minor.patch but different build tags
 		{
-			name:                     "Fails if control plane plan and workers upgrade plan do not agree on ordering",
-			topologyVersion:          "v1.32.1+foo.1-bar.1",
-			controlPlaneVersion:      "v1.30.0+foo.1-bar.1",
-			machineDeploymentVersion: "v1.30.0+foo.1-bar.1",
+			name:                "Fails if control plane plan and workers upgrade plan do not agree on ordering",
+			topologyVersion:     "v1.32.1+foo.1-bar.1",
+			controlPlaneVersion: "v1.30.0+foo.1-bar.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.30.0+foo.1-bar.1"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.31.1+foo.1-bar.1", "v1.31.1+foo.2-bar.1", "v1.32.1+foo.1-bar.1"}, []string{"v1.31.1+foo.2-bar.1", "v1.31.1+foo.1-bar.1", "v1.32.1+foo.1-bar.1"}, nil
 			},
@@ -873,10 +1073,10 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantErrMessage: "invalid workers upgrade plan, item 1; version v1.31.1+foo.1-bar.1 must be before v1.31.1+foo.2-bar.1",
 		},
 		{
-			name:                     "Pass if control plane plan and workers upgrade plan do agree on ordering (chained upgrades)",
-			topologyVersion:          "v1.32.1+foo.1-bar.1",
-			controlPlaneVersion:      "v1.30.0+foo.1-bar.1",
-			machineDeploymentVersion: "v1.30.0+foo.1-bar.1",
+			name:                "Pass if control plane plan and workers upgrade plan do agree on ordering (chained upgrades)",
+			topologyVersion:     "v1.32.1+foo.1-bar.1",
+			controlPlaneVersion: "v1.30.0+foo.1-bar.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.30.0+foo.1-bar.1"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.31.1+foo.1-bar.1", "v1.31.1+foo.2-bar.1", "v1.32.1+foo.1-bar.1"}, []string{"v1.31.1+foo.1-bar.1", "v1.31.1+foo.2-bar.1", "v1.32.1+foo.1-bar.1"}, nil
 			},
@@ -884,10 +1084,10 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachineDeploymentUpgradePlan: []string{"v1.31.1+foo.1-bar.1", "v1.31.1+foo.2-bar.1", "v1.32.1+foo.1-bar.1"},
 		},
 		{
-			name:                     "Pass if control plane plan and workers upgrade plan do agree on ordering (chained upgrades)",
-			topologyVersion:          "v1.32.1+foo.1-bar.1",
-			controlPlaneVersion:      "v1.31.1+foo.1-bar.1",
-			machineDeploymentVersion: "v1.30.0+foo.1-bar.1",
+			name:                "Pass if control plane plan and workers upgrade plan do agree on ordering (chained upgrades)",
+			topologyVersion:     "v1.32.1+foo.1-bar.1",
+			controlPlaneVersion: "v1.31.1+foo.1-bar.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.30.0+foo.1-bar.1"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.31.1+foo.2-bar.1", "v1.32.1+foo.1-bar.1"}, []string{"v1.31.1+foo.1-bar.1", "v1.31.1+foo.2-bar.1", "v1.32.1+foo.1-bar.1"}, nil
 			},
@@ -895,10 +1095,10 @@ func TestComputeUpgradePlan(t *testing.T) {
 			wantMachineDeploymentUpgradePlan: []string{"v1.31.1+foo.1-bar.1", "v1.31.1+foo.2-bar.1", "v1.32.1+foo.1-bar.1"},
 		},
 		{
-			name:                     "Pass if control plane plan and workers upgrade plan do agree on ordering (chained upgrade when skipping versions)",
-			topologyVersion:          "v1.32.1+foo.1-bar.1",
-			controlPlaneVersion:      "v1.30.0+foo.1-bar.1",
-			machineDeploymentVersion: "v1.30.0+foo.1-bar.1",
+			name:                "Pass if control plane plan and workers upgrade plan do agree on ordering (chained upgrade when skipping versions)",
+			topologyVersion:     "v1.32.1+foo.1-bar.1",
+			controlPlaneVersion: "v1.30.0+foo.1-bar.1",
+			machineDeployments:  []testWorker{{name: "md1", currentVersion: "v1.30.0+foo.1-bar.1"}},
 			F: func(_ context.Context, _, _, _ string) ([]string, []string, error) {
 				return []string{"v1.31.1+foo.1-bar.1", "v1.31.1+foo.2-bar.1", "v1.32.1+foo.1-bar.1"}, []string{"v1.31.1+foo.1-bar.1", "v1.32.1+foo.1-bar.1"}, nil
 			},
@@ -924,18 +1124,22 @@ func TestComputeUpgradePlan(t *testing.T) {
 						"spec.version": tt.controlPlaneVersion,
 					}).Build()
 			}
-			if tt.machineDeploymentVersion != "" {
-				s.Current.MachineDeployments = map[string]*scope.MachineDeploymentState{
-					"md1": {
-						Object: builder.MachineDeployment("test1", "md1").WithVersion(tt.machineDeploymentVersion).Build(),
-					},
+			for _, w := range tt.machineDeployments {
+				if s.Current.MachineDeployments == nil {
+					s.Current.MachineDeployments = map[string]*scope.MachineDeploymentState{}
+				}
+				s.Current.MachineDeployments[w.name] = &scope.MachineDeploymentState{Object: builder.MachineDeployment("test1", w.name).WithVersion(w.currentVersion).Build()}
+				if w.pinnedVersion != "" {
+					s.Blueprint.Topology.Workers.MachineDeployments = append(s.Blueprint.Topology.Workers.MachineDeployments, clusterv1.MachineDeploymentTopology{Name: w.name, Version: w.pinnedVersion})
 				}
 			}
-			if tt.machinePoolVersion != "" {
-				s.Current.MachinePools = map[string]*scope.MachinePoolState{
-					"mp1": {
-						Object: builder.MachinePool("test1", "mp1").WithVersion(tt.machinePoolVersion).Build(),
-					},
+			for _, w := range tt.machinePools {
+				if s.Current.MachinePools == nil {
+					s.Current.MachinePools = map[string]*scope.MachinePoolState{}
+				}
+				s.Current.MachinePools[w.name] = &scope.MachinePoolState{Object: builder.MachinePool("test1", w.name).WithVersion(w.currentVersion).Build()}
+				if w.pinnedVersion != "" {
+					s.Blueprint.Topology.Workers.MachinePools = append(s.Blueprint.Topology.Workers.MachinePools, clusterv1.MachinePoolTopology{Name: w.name, Version: w.pinnedVersion})
 				}
 			}
 
@@ -947,7 +1151,7 @@ func TestComputeUpgradePlan(t *testing.T) {
 				g.Expect(err).ToNot(HaveOccurred())
 
 				if tt.F != nil {
-					computedControlPlaneUpgradePlan, _, err := tt.F(nil, "", "", "")
+					computedControlPlaneUpgradePlan, _, err := tt.F(ctx, tt.topologyVersion, tt.controlPlaneVersion, s.UpgradeTracker.MinWorkersVersion)
 					g.Expect(err).ToNot(HaveOccurred())
 					// Ensure the computed control plane upgrade plan is not modified later in ComputeUpgradePlan.
 					g.Expect(computedControlPlaneUpgradePlan).To(Equal(tt.wantControlPlaneUpgradePlan))
@@ -956,6 +1160,9 @@ func TestComputeUpgradePlan(t *testing.T) {
 			g.Expect(s.UpgradeTracker.ControlPlane.UpgradePlan).To(Equal(tt.wantControlPlaneUpgradePlan))
 			g.Expect(s.UpgradeTracker.MachineDeployments.UpgradePlan).To(Equal(tt.wantMachineDeploymentUpgradePlan))
 			g.Expect(s.UpgradeTracker.MachinePools.UpgradePlan).To(Equal(tt.wantMachinePoolUpgradePlan))
+			if tt.wantMinWorkersVersion != nil {
+				g.Expect(s.UpgradeTracker.MinWorkersVersion).To(Equal(*tt.wantMinWorkersVersion))
+			}
 		})
 	}
 }

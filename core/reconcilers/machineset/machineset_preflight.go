@@ -125,7 +125,9 @@ func (r *Reconciler) runPreflightChecks(ctx context.Context, cluster *clusterv1.
 		}
 
 		// Run the control plane version skew preflight check.
-		if shouldRun(r.PreflightChecks, skipped, clusterv1.MachineSetPreflightCheckControlPlaneVersionSkew) {
+		// Note: Intentionally skipped for MachineSets of pinned MachineDeployments, they are expected to run a version
+		// different from the control plane until the pin is raised. All the other checks still apply.
+		if shouldRun(r.PreflightChecks, skipped, clusterv1.MachineSetPreflightCheckControlPlaneVersionSkew) && !isMachineSetOfPinnedMachineDeployment(cluster, ms) {
 			if preflightCheckErr := r.controlPlaneVersionPreflightCheck(cluster, *cpVersion, msVersion); preflightCheckErr != nil {
 				preflightCheckErrs = append(preflightCheckErrs, preflightCheckErr)
 			}
@@ -242,6 +244,24 @@ func (r *Reconciler) controlPlaneVersionPreflightCheck(cluster *clusterv1.Cluste
 	}
 
 	return nil
+}
+
+// isMachineSetOfPinnedMachineDeployment returns true if the MachineSet belongs to a MachineDeployment managed by
+// the topology controller whose topology has the version field set.
+func isMachineSetOfPinnedMachineDeployment(cluster *clusterv1.Cluster, ms *clusterv1.MachineSet) bool {
+	if !features.Gates.Enabled(features.ClusterTopology) || !cluster.Spec.Topology.IsDefined() {
+		return false
+	}
+	topologyName, ok := ms.Labels[clusterv1.ClusterTopologyMachineDeploymentNameLabel]
+	if !ok {
+		return false
+	}
+	for _, md := range cluster.Spec.Topology.Workers.MachineDeployments {
+		if md.Name == topologyName {
+			return md.Version != ""
+		}
+	}
+	return false
 }
 
 func (r *Reconciler) skippedPreflightChecks(ctx context.Context, ms *clusterv1.MachineSet) (sets.Set[clusterv1.MachineSetPreflightCheck], error) {

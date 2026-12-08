@@ -18,6 +18,7 @@ limitations under the License.
 package desiredstate
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -143,7 +144,10 @@ func (g *generator) Generate(ctx context.Context, s *scope.Scope) (*scope.Cluste
 	if err != nil {
 		return nil, pkgerrors.Wrap(err, "failed to check if any MachineDeployment is upgrading")
 	}
-	s.UpgradeTracker.MachineDeployments.MarkUpgrading(mdUpgradingNames...)
+	// Note: Pinned MachineDeployments are not part of the upgrade sequence of the Cluster, so a rollout of a pinned
+	// MachineDeployment must not block the control plane upgrade, count against the upgrade concurrency or hold back
+	// AfterClusterUpgrade.
+	s.UpgradeTracker.MachineDeployments.MarkUpgrading(withoutPinnedMachineDeployments(s, mdUpgradingNames)...)
 
 	// Mark all the MachinePools that are currently upgrading.
 	// This captured information is used for:
@@ -173,7 +177,8 @@ func (g *generator) Generate(ctx context.Context, s *scope.Scope) (*scope.Cluste
 			if err != nil {
 				return nil, pkgerrors.Wrap(err, "failed to check if any MachinePool is upgrading")
 			}
-			s.UpgradeTracker.MachinePools.MarkUpgrading(mpUpgradingNames...)
+			// Note: Pinned MachinePools are not part of the upgrade sequence of the Cluster, see MachineDeployments above.
+			s.UpgradeTracker.MachinePools.MarkUpgrading(withoutPinnedMachinePools(s, mpUpgradingNames)...)
 		}
 	}
 
@@ -1124,7 +1129,13 @@ func (g *generator) computeMachineDeploymentVersion(ctx context.Context, s *scop
 		if !s.UpgradeTracker.ControlPlane.IsControlPlaneStable() || s.HookResponseTracker.IsBlocking(runtimehooksv1.AfterControlPlaneUpgrade) || s.HookResponseTracker.IsBlocking(runtimehooksv1.BeforeWorkersUpgrade) {
 			s.UpgradeTracker.MachineDeployments.MarkPendingCreate(machineDeploymentTopology.Name)
 		}
-		return topologyVersion, nil
+		return cmp.Or(machineDeploymentTopology.Version, topologyVersion), nil
+	}
+
+	// If the MachineDeployment is pinned, its version changes only when the pin changes: it does not follow the
+	// upgrade plan and it is neither pending upgrade nor upgrading from the Cluster point of view.
+	if machineDeploymentTopology.Version != "" {
+		return machineDeploymentTopology.Version, nil
 	}
 
 	// Get the current version of the machine deployment.
@@ -1462,7 +1473,13 @@ func (g *generator) computeMachinePoolVersion(ctx context.Context, s *scope.Scop
 		if !s.UpgradeTracker.ControlPlane.IsControlPlaneStable() || s.HookResponseTracker.IsBlocking(runtimehooksv1.AfterControlPlaneUpgrade) || s.HookResponseTracker.IsBlocking(runtimehooksv1.BeforeWorkersUpgrade) {
 			s.UpgradeTracker.MachinePools.MarkPendingCreate(machinePoolTopology.Name)
 		}
-		return topologyVersion, nil
+		return cmp.Or(machinePoolTopology.Version, topologyVersion), nil
+	}
+
+	// If the MachinePool is pinned, its version changes only when the pin changes: it does not follow the
+	// upgrade plan and it is neither pending upgrade nor upgrading from the Cluster point of view.
+	if machinePoolTopology.Version != "" {
+		return machinePoolTopology.Version, nil
 	}
 
 	// Get the current version of the machine pool.

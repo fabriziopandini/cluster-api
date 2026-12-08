@@ -192,6 +192,51 @@ minimizing the number of rollouts for workers.
 > If a cluster is using a [ClusterClass], direct changes to the `ControlPlane`, `MachineDeployment` or `MachinePool`
 > resources will be overridden with the corresponding settings from the `Cluster` resource.
 
+### Worker version pinning
+
+> [!NOTE]
+> Setting `version` in a MachineDeployment/MachinePool topology requires the `ClusterTopologyWorkerVersionPinning`
+> feature gate (alpha) and the `ClusterTopology` feature gate. Once set, the field is honored by the topology controller
+> even if the feature gate is later disabled.
+
+By default all the MachineDeployments and MachinePools of a Cluster follow `Cluster.spec.topology.version`. Setting `version`
+in a `spec.topology.workers.machineDeployments[]` or `spec.topology.workers.machinePools[]` item _pins_ that
+MachineDeployment/MachinePool to the given Kubernetes version, so it can be upgraded independently from the Cluster:
+
+```yaml
+spec:
+  topology:
+    version: v1.36.0
+    workers:
+      machineDeployments:
+      - class: default-worker
+        name: md-0
+        version: v1.34.3 # pinned
+      - class: default-worker
+        name: md-1       # follows spec.topology.version
+```
+
+A pinned MachineDeployment/MachinePool:
+
+- is created at the pinned version, and changes version only when the `version` field changes: to upgrade it, change the field,
+  and only that MachineDeployment/MachinePool is rolled out;
+- is not part of the Cluster upgrade: it is not included in the workers upgrade plan, it does not delay the
+  control plane upgrade, and it does not trigger the `BeforeWorkersUpgrade`/`AfterWorkersUpgrade` lifecycle hooks;
+- keeps receiving all the other changes of the topology (replicas, templates, configuration, remediation);
+- exposes the pinned version in `builtin.machineDeployment.version`/`builtin.machinePool.version`, so version-aware
+  patches keep working;
+- is not subject to the `ControlPlaneVersionSkew` [MachineSet preflight check](./machineset-preflight-checks.md).
+
+The admission webhook enforces that the pinned version cannot be greater than `Cluster.spec.topology.version`, cannot be
+decreased, and complies with the [Kubernetes version skew policy]. The `version` field can be removed only if it is equal to
+`Cluster.spec.topology.version`.
+
+> [!WARNING]
+> The `ControlPlaneIsStable`, `KubernetesVersionSkew` and `KubeadmVersionSkew` preflight checks still apply to pinned
+> MachineDeployments. When using kubeadm, joining Machines with a minor version different from the control plane
+> requires skipping `KubeadmVersionSkew` using the `machineset.cluster.x-k8s.io/skip-preflight-checks` annotation
+> and a kubeadm binary that supports the older version.
+
 [Kubernetes version skew policy]: https://kubernetes.io/releases/version-skew-policy/
 [ClusterClass]: ../configuration/cluster-class/index.md
 [Kubernetes version support matrix]: ../../../reference/versions.md#kubernetes-versions-support

@@ -975,10 +975,14 @@ accessible via built in variables:
   in progress preventing the upgrade to start).
 - `builtin.machineDeployment.version`, represent the desired version for each specific MachineDeployment object;
   this version changes only after the upgrade for the control plane is completed, and in case of many
-  MachineDeployments in the same cluster, they are upgraded sequentially.
+  MachineDeployments in the same cluster, they are upgraded sequentially. If the MachineDeployment topology
+  has a pinned `version` (see [worker version pinning](../../lifecycle/upgrades.md#worker-version-pinning)), this is the
+  pinned version and it changes only when the pin changes.
 - `builtin.machinePool.version`, represent the desired version for each specific MachinePool object;
   this version changes only after the upgrade for the control plane is completed, and in case of many
-  MachinePools in the same cluster, they are upgraded sequentially.
+  MachinePools in the same cluster, they are upgraded sequentially. If the MachinePool topology
+  has a pinned `version` (see [worker version pinning](../../lifecycle/upgrades.md#worker-version-pinning)), this is the
+  pinned version and it changes only when the pin changes.
 
 This info should provide the bases for developing version-aware patches, allowing the patch author to determine when a
 patch should adapt to the new Kubernetes version by choosing one of the above variables. In practice the
