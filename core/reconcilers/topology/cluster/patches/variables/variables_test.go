@@ -676,6 +676,30 @@ func TestMachineDeployment(t *testing.T) {
 		want                            []runtimehooksv1.Variable
 	}{
 		{
+			name: "Should expose the pinned version in builtin variables if the MachineDeployment topology is pinned",
+			mdTopology: &clusterv1.MachineDeploymentTopology{
+				Name:    "md-topology",
+				Class:   "md-class",
+				Version: "v1.20.5",
+			},
+			md: builder.MachineDeployment(metav1.NamespaceDefault, "md1").
+				WithVersion("v1.20.5").
+				Build(),
+			want: []runtimehooksv1.Variable{
+				{
+					Name: runtimehooksv1.BuiltinsName,
+					// Note: The version comes from the desired object, which carries the pin and not Cluster.spec.topology.version.
+					Value: toJSONCompact(`{
+					"machineDeployment":{
+						"version": "v1.20.5",
+						"class": "md-class",
+						"name": "md1",
+						"topologyName": "md-topology"
+					}}`),
+				},
+			},
+		},
+		{
 			name:                        "Should calculate MachineDeployment variables",
 			variableDefinitionsForPatch: map[string]bool{"location": true, "cpu": true},
 			mdTopology: &clusterv1.MachineDeploymentTopology{
@@ -1031,6 +1055,30 @@ func TestMachinePool(t *testing.T) {
 		mpInfrastructureMachinePool *unstructured.Unstructured
 		want                        []runtimehooksv1.Variable
 	}{
+		{
+			name: "Should expose the pinned version in builtin variables if the MachinePool topology is pinned",
+			mpTopology: &clusterv1.MachinePoolTopology{
+				Name:    "mp-topology",
+				Class:   "mp-class",
+				Version: "v1.20.5",
+			},
+			mp: builder.MachinePool(metav1.NamespaceDefault, "mp1").
+				WithVersion("v1.20.5").
+				Build(),
+			want: []runtimehooksv1.Variable{
+				{
+					Name: runtimehooksv1.BuiltinsName,
+					// Note: The version comes from the desired object, which carries the pin and not Cluster.spec.topology.version.
+					Value: toJSONCompact(`{
+					"machinePool":{
+						"version": "v1.20.5",
+						"class": "mp-class",
+						"name": "mp1",
+						"topologyName": "mp-topology"
+					}}`),
+				},
+			},
+		},
 		{
 			name:                        "Should calculate MachinePool variables",
 			variableDefinitionsForPatch: map[string]bool{"location": true, "cpu": true},

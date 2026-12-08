@@ -306,6 +306,81 @@ func TestClusterReconciler_reconcileUpdateOnClusterTopology(t *testing.T) {
 	}, timeout).Should(Succeed())
 }
 
+func TestClusterReconciler_reconcilePinnedMachineDeployment(t *testing.T) {
+	utilfeature.SetFeatureGateDuringTest(t, features.Gates, features.ClusterTopologyWorkerVersionPinning, true)
+	g := NewWithT(t)
+	timeout := 300 * time.Second
+
+	ns, err := env.CreateNamespace(ctx, "test-topology-cluster-pinned-md")
+	g.Expect(err).ToNot(HaveOccurred())
+
+	cleanup, err := setupTestEnvForIntegrationTests(ns)
+	g.Expect(err).ToNot(HaveOccurred())
+	defer func() {
+		g.Expect(cleanup()).To(Succeed())
+	}()
+
+	// Wait for the initial reconcile of the Cluster, MachineDeployments are created at the topology version.
+	actualCluster := &clusterv1.Cluster{}
+	g.Eventually(func(g Gomega) error {
+		if err := env.Get(ctx, client.ObjectKey{Name: clusterName1, Namespace: ns.Name}, actualCluster); err != nil {
+			return err
+		}
+		g.Expect(assertControlPlaneReconcile(actualCluster)).To(Succeed())
+		g.Expect(assertMachineDeploymentsReconcile(actualCluster)).To(Succeed())
+		return nil
+	}, timeout).Should(Succeed())
+
+	// Mark the control plane as provisioned at the topology version, because the webhook allows changing the pin only
+	// if the control plane is stable and there is no controller reporting its status in this test.
+	controlPlane, err := getAndAssertLabelsAndAnnotations(actualCluster.Spec.ControlPlaneRef, actualCluster.Name, actualCluster.Namespace)
+	g.Expect(err).ToNot(HaveOccurred())
+	g.Expect(unstructured.SetNestedField(controlPlane.Object, actualCluster.Spec.Topology.Version, "status", "version")).To(Succeed())
+	g.Expect(env.Status().Update(ctx, controlPlane)).To(Succeed())
+
+	// Pin the first MachineDeployment topology to the current version and change its replicas.
+	// Note: Intentionally the Cluster version is not bumped, because the envtest webhook has no ClusterCacheReader, which
+	// the Cluster validating webhook requires to check MachinePools when the Cluster version changes. The effect of a Cluster upgrade
+	// on pinned workers is covered by the unit tests of the desiredstate package.
+	pinnedVersion := actualCluster.Spec.Topology.Version
+	replicas := int32(100)
+	patchHelper, err := patch.NewHelper(actualCluster, env.Client)
+	g.Expect(err).ToNot(HaveOccurred())
+	clusterWithPin := actualCluster.DeepCopy()
+	clusterWithPin.Spec.Topology.Workers.MachineDeployments[0].Version = pinnedVersion
+	clusterWithPin.Spec.Topology.Workers.MachineDeployments[0].Replicas = &replicas
+	g.Expect(patchHelper.Patch(ctx, clusterWithPin)).To(Succeed())
+
+	pinnedMDName := clusterWithPin.Spec.Topology.Workers.MachineDeployments[0].Name
+	getPinnedMD := func() (*clusterv1.MachineDeployment, error) {
+		mds := &clusterv1.MachineDeploymentList{}
+		if err := env.List(ctx, mds, client.InNamespace(ns.Name), client.MatchingLabels{
+			clusterv1.ClusterNameLabel:                          clusterName1,
+			clusterv1.ClusterTopologyMachineDeploymentNameLabel: pinnedMDName,
+		}); err != nil {
+			return nil, err
+		}
+		if len(mds.Items) != 1 {
+			return nil, fmt.Errorf("expected 1 MachineDeployment for topology %s, got %d", pinnedMDName, len(mds.Items))
+		}
+		return &mds.Items[0], nil
+	}
+
+	g.Eventually(func(g Gomega) {
+		md, err := getPinnedMD()
+		g.Expect(err).ToNot(HaveOccurred())
+		g.Expect(*md.Spec.Replicas).To(Equal(replicas))
+		g.Expect(md.Spec.Template.Spec.Version).To(Equal(pinnedVersion))
+	}, timeout).Should(Succeed())
+
+	// The pinned MachineDeployment must stay at the pinned version, and the Cluster must keep reconciling.
+	g.Consistently(func(g Gomega) {
+		md, err := getPinnedMD()
+		g.Expect(err).ToNot(HaveOccurred())
+		g.Expect(md.Spec.Template.Spec.Version).To(Equal(pinnedVersion))
+	}, 5*time.Second).Should(Succeed())
+}
+
 func TestClusterReconciler_reconcileUpdatesOnClusterClass(t *testing.T) {
 	g := NewWithT(t)
 	timeout := 5 * time.Second
