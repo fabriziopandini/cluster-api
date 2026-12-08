@@ -2876,6 +2876,69 @@ func TestComputeMachineDeploymentVersion(t *testing.T) {
 		expectPendingUpgrade                 bool
 	}{
 		{
+			name:                          "should return the pinned version if creating a new machine deployment and if control plane is stable - not marked as pending create",
+			currentMachineDeploymentState: nil,
+			machineDeploymentTopology: clusterv1.MachineDeploymentTopology{
+				Name:    "md-topology-1",
+				Version: "v1.2.1",
+			},
+			topologyVersion:     "v1.2.3",
+			expectedVersion:     "v1.2.1",
+			expectPendingCreate: false,
+		},
+		{
+			name:                  "should return the pinned version if creating a new machine deployment and if control plane is not stable - marked as pending create",
+			controlPlaneUpgrading: true,
+			machineDeploymentTopology: clusterv1.MachineDeploymentTopology{
+				Name:    "md-topology-1",
+				Version: "v1.2.1",
+			},
+			topologyVersion:     "v1.2.3",
+			expectedVersion:     "v1.2.1",
+			expectPendingCreate: true,
+		},
+		{
+			name: "should return the pinned version, not pending upgrade, ignoring upgrade plan, hooks and concurrency, if the machine deployment is behind the topology version",
+			machineDeploymentTopology: clusterv1.MachineDeploymentTopology{
+				Name:    "md-topology-1",
+				Version: "v1.2.2",
+			},
+			currentMachineDeploymentState:        currentMachineDeploymentState,
+			upgradingMachineDeployments:          []string{"another-md"},
+			upgradeConcurrency:                   1,
+			afterControlPlaneUpgradeHookBlocking: true,
+			beforeWorkersUpgradeHookBlocking:     true,
+			topologyVersion:                      "v1.2.3",
+			upgradePlan:                          []string{"v1.2.3"},
+			expectedVersion:                      "v1.2.2",
+			expectPendingUpgrade:                 false,
+		},
+		{
+			name: "should return the new pinned version when the pin is raised, without going through the upgrade plan",
+			machineDeploymentTopology: clusterv1.MachineDeploymentTopology{
+				Name:    "md-topology-1",
+				Version: "v1.2.3",
+			},
+			currentMachineDeploymentState: currentMachineDeploymentState,
+			topologyVersion:               "v1.2.4",
+			upgradePlan:                   []string{"v1.2.4"},
+			expectedVersion:               "v1.2.3",
+			expectPendingUpgrade:          false,
+		},
+		{
+			name: "should hold the current version, not pending upgrade, when the pin is raised and the control plane is not stable",
+			machineDeploymentTopology: clusterv1.MachineDeploymentTopology{
+				Name:    "md-topology-1",
+				Version: "v1.2.3",
+			},
+			currentMachineDeploymentState: currentMachineDeploymentState,
+			controlPlaneUpgrading:         true,
+			topologyVersion:               "v1.2.4",
+			upgradePlan:                   []string{"v1.2.4"},
+			expectedVersion:               "v1.2.2",
+			expectPendingUpgrade:          false,
+		},
+		{
 			name:                          "should return cluster.spec.topology.version if creating a new machine deployment and if control plane is stable - not marked as pending create",
 			currentMachineDeploymentState: nil,
 			machineDeploymentTopology: clusterv1.MachineDeploymentTopology{
@@ -3120,6 +3183,69 @@ func TestComputeMachinePoolVersion(t *testing.T) {
 		expectPendingCreate                  bool
 		expectPendingUpgrade                 bool
 	}{
+		{
+			name:                    "should return the pinned version if creating a new MachinePool and if control plane is stable - not marked as pending create",
+			currentMachinePoolState: nil,
+			machinePoolTopology: clusterv1.MachinePoolTopology{
+				Name:    "mp-topology-1",
+				Version: "v1.2.1",
+			},
+			topologyVersion:     "v1.2.3",
+			expectedVersion:     "v1.2.1",
+			expectPendingCreate: false,
+		},
+		{
+			name:                  "should return the pinned version if creating a new MachinePool and if control plane is not stable - marked as pending create",
+			controlPlaneUpgrading: true,
+			machinePoolTopology: clusterv1.MachinePoolTopology{
+				Name:    "mp-topology-1",
+				Version: "v1.2.1",
+			},
+			topologyVersion:     "v1.2.3",
+			expectedVersion:     "v1.2.1",
+			expectPendingCreate: true,
+		},
+		{
+			name: "should return the pinned version, not pending upgrade, ignoring upgrade plan, hooks and concurrency, if the MachinePool is behind the topology version",
+			machinePoolTopology: clusterv1.MachinePoolTopology{
+				Name:    "mp-topology-1",
+				Version: "v1.2.2",
+			},
+			currentMachinePoolState:              currentMachinePoolState,
+			upgradingMachinePools:                []string{"another-mp"},
+			upgradeConcurrency:                   1,
+			afterControlPlaneUpgradeHookBlocking: true,
+			beforeWorkersUpgradeHookBlocking:     true,
+			topologyVersion:                      "v1.2.3",
+			upgradePlan:                          []string{"v1.2.3"},
+			expectedVersion:                      "v1.2.2",
+			expectPendingUpgrade:                 false,
+		},
+		{
+			name: "should return the new pinned version when the pin is raised, without going through the upgrade plan",
+			machinePoolTopology: clusterv1.MachinePoolTopology{
+				Name:    "mp-topology-1",
+				Version: "v1.2.3",
+			},
+			currentMachinePoolState: currentMachinePoolState,
+			topologyVersion:         "v1.2.4",
+			upgradePlan:             []string{"v1.2.4"},
+			expectedVersion:         "v1.2.3",
+			expectPendingUpgrade:    false,
+		},
+		{
+			name: "should hold the current version, not pending upgrade, when the pin is raised and the control plane is not stable",
+			machinePoolTopology: clusterv1.MachinePoolTopology{
+				Name:    "mp-topology-1",
+				Version: "v1.2.3",
+			},
+			currentMachinePoolState: currentMachinePoolState,
+			controlPlaneUpgrading:   true,
+			topologyVersion:         "v1.2.4",
+			upgradePlan:             []string{"v1.2.4"},
+			expectedVersion:         "v1.2.2",
+			expectPendingUpgrade:    false,
+		},
 		{
 			name:                    "should return cluster.spec.topology.version if creating a new MachinePool and if control plane is stable - not marked as pending create",
 			currentMachinePoolState: nil,

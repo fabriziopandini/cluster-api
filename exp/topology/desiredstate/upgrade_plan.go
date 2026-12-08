@@ -72,8 +72,18 @@ func ComputeUpgradePlan(ctx context.Context, s *scope.Scope, getUpgradePlan GetU
 		return pkgerrors.Wrapf(err, "failed to parse ControlPlane version %s", *v)
 	}
 
+	// Note: Pinned MachineDeployments/MachinePools are not part of the upgrade sequence of the Cluster: a pinned worker
+	// lagging behind must not hold the workers upgrade plan at its version, otherwise the control plane would wait forever.
+	pinnedMachineDeployments := pinnedMachineDeploymentTopologyNames(s.Blueprint.Topology)
+	pinnedMachinePools := pinnedMachinePoolTopologyNames(s.Blueprint.Topology)
+
 	var minWorkersSemVer *semver.Version
-	for _, md := range s.Current.MachineDeployments {
+	clusterManagedMachineDeployments, clusterManagedMachinePools := 0, 0
+	for topologyName, md := range s.Current.MachineDeployments {
+		if pinnedMachineDeployments.Has(topologyName) {
+			continue
+		}
+		clusterManagedMachineDeployments++
 		if md.Object.Spec.Template.Spec.Version != "" {
 			currentSemVer, err := semver.ParseTolerant(md.Object.Spec.Template.Spec.Version)
 			if err != nil {
@@ -85,7 +95,11 @@ func ComputeUpgradePlan(ctx context.Context, s *scope.Scope, getUpgradePlan GetU
 		}
 	}
 
-	for _, mp := range s.Current.MachinePools {
+	for topologyName, mp := range s.Current.MachinePools {
+		if pinnedMachinePools.Has(topologyName) {
+			continue
+		}
+		clusterManagedMachinePools++
 		if mp.Object.Spec.Template.Spec.Version != "" {
 			currentSemVer, err := semver.ParseTolerant(mp.Object.Spec.Template.Spec.Version)
 			if err != nil {
@@ -127,10 +141,10 @@ func ComputeUpgradePlan(ctx context.Context, s *scope.Scope, getUpgradePlan GetU
 	// Sets the machine deployment and workers upgrade plan.
 	// Note. Each MachineDeployment/MachinePool then has to figure out if/when to pick up the first version in the plan,
 	// because the minWorkersVersion will be included until all of them are upgraded.
-	if len(s.Current.MachineDeployments) > 0 {
+	if clusterManagedMachineDeployments > 0 {
 		s.UpgradeTracker.MachineDeployments.UpgradePlan = workersUpgradePlan
 	}
-	if len(s.Current.MachinePools) > 0 {
+	if clusterManagedMachinePools > 0 {
 		s.UpgradeTracker.MachinePools.UpgradePlan = workersUpgradePlan
 	}
 

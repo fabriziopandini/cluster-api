@@ -658,12 +658,16 @@ referenced in patches:
 - `builtin.machineDeployment.{replicas,version,class,name,topologyName,metadata.labels,metadata.annotations}`
     - Please note, these variables are only available when patching the templates of a MachineDeployment 
       and contain the values of the current `MachineDeployment` topology.
+    - Please note, if the `MachineDeployment` topology has a pinned `version` (see [worker version pinning](../../lifecycle/upgrades.md#worker-version-pinning)),
+      `builtin.machineDeployment.version` is the pinned version, and it changes only when the pin changes.
 - `builtin.machineDeployment.{infrastructureRef.name,bootstrap.configRef.name}`
     - Please note, these variables are only available when patching the templates of a MachineDeployment
       and contain the values of the current `MachineDeployment` topology.
 - `builtin.machinePool.{replicas,version,class,name,topologyName,metadata.labels,metadata.annotations}`
     - Please note, these variables are only available when patching the templates of a MachinePool 
       and contain the values of the current `MachinePool` topology.
+    - Please note, if the `MachinePool` topology has a pinned `version` (see [worker version pinning](../../lifecycle/upgrades.md#worker-version-pinning)),
+      `builtin.machinePool.version` is the pinned version, and it changes only when the pin changes.
 - `builtin.machinePool.{infrastructureRef.name,bootstrap.configRef.name}`
     - Please note, these variables are only available when patching the templates of a MachinePool
       and contain the values of the current `MachinePool` topology.
@@ -975,10 +979,14 @@ accessible via built in variables:
   in progress preventing the upgrade to start).
 - `builtin.machineDeployment.version`, represent the desired version for each specific MachineDeployment object;
   this version changes only after the upgrade for the control plane is completed, and in case of many
-  MachineDeployments in the same cluster, they are upgraded sequentially.
+  MachineDeployments in the same cluster, they are upgraded sequentially. If the MachineDeployment topology
+  has a pinned `version` (see [worker version pinning](../../lifecycle/upgrades.md#worker-version-pinning)), this is the
+  pinned version and it changes only when the pin changes.
 - `builtin.machinePool.version`, represent the desired version for each specific MachinePool object;
   this version changes only after the upgrade for the control plane is completed, and in case of many
-  MachinePools in the same cluster, they are upgraded sequentially.
+  MachinePools in the same cluster, they are upgraded sequentially. If the MachinePool topology
+  has a pinned `version` (see [worker version pinning](../../lifecycle/upgrades.md#worker-version-pinning)), this is the
+  pinned version and it changes only when the pin changes.
 
 This info should provide the bases for developing version-aware patches, allowing the patch author to determine when a
 patch should adapt to the new Kubernetes version by choosing one of the above variables. In practice the
