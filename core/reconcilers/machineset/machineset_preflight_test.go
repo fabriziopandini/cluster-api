@@ -748,6 +748,135 @@ func TestMachineSetReconciler_runPreflightChecks(t *testing.T) {
 				wantErr:      false,
 			},
 			{
+				name: "control plane version preflight check: should be skipped if the machine set belongs to a pinned MachineDeployment topology",
+				cluster: &clusterv1.Cluster{
+					ObjectMeta: metav1.ObjectMeta{
+						Namespace: ns,
+					},
+					Spec: clusterv1.ClusterSpec{
+						Topology: clusterv1.Topology{
+							ClassRef: clusterv1.ClusterClassRef{
+								Name: "class",
+							},
+							Version: "v1.26.2",
+							Workers: clusterv1.WorkersTopology{
+								MachineDeployments: []clusterv1.MachineDeploymentTopology{
+									{Name: "md-pinned", Version: "v1.26.0"},
+									{Name: "md-following"},
+								},
+							},
+						},
+						ControlPlaneRef: contract.ObjToContractVersionedObjectReference(controlPlaneStable),
+					},
+				},
+				controlPlane: controlPlaneStable,
+				machineSet: &clusterv1.MachineSet{
+					ObjectMeta: metav1.ObjectMeta{
+						Namespace: ns,
+						Labels: map[string]string{
+							clusterv1.ClusterTopologyMachineDeploymentNameLabel: "md-pinned",
+						},
+						Annotations: map[string]string{
+							clusterv1.MachineSetSkipPreflightChecksAnnotation: string(clusterv1.MachineSetPreflightCheckControlPlaneIsStable),
+						},
+					},
+					Spec: clusterv1.MachineSetSpec{
+						Template: clusterv1.MachineTemplateSpec{
+							Spec: clusterv1.MachineSpec{
+								Version: "v1.26.0",
+							},
+						},
+					},
+				},
+				wantMessages: nil,
+				wantErr:      false,
+			},
+			{
+				name: "control plane version preflight check: should not be skipped if the machine set belongs to a MachineDeployment topology that is not pinned",
+				cluster: &clusterv1.Cluster{
+					ObjectMeta: metav1.ObjectMeta{
+						Namespace: ns,
+					},
+					Spec: clusterv1.ClusterSpec{
+						Topology: clusterv1.Topology{
+							ClassRef: clusterv1.ClusterClassRef{
+								Name: "class",
+							},
+							Version: "v1.26.2",
+							Workers: clusterv1.WorkersTopology{
+								MachineDeployments: []clusterv1.MachineDeploymentTopology{
+									{Name: "md-pinned", Version: "v1.26.0"},
+									{Name: "md-following"},
+								},
+							},
+						},
+						ControlPlaneRef: contract.ObjToContractVersionedObjectReference(controlPlaneStable),
+					},
+				},
+				controlPlane: controlPlaneStable,
+				machineSet: &clusterv1.MachineSet{
+					ObjectMeta: metav1.ObjectMeta{
+						Namespace: ns,
+						Labels: map[string]string{
+							clusterv1.ClusterTopologyMachineDeploymentNameLabel: "md-following",
+						},
+						Annotations: map[string]string{
+							clusterv1.MachineSetSkipPreflightChecksAnnotation: string(clusterv1.MachineSetPreflightCheckControlPlaneIsStable),
+						},
+					},
+					Spec: clusterv1.MachineSetSpec{
+						Template: clusterv1.MachineTemplateSpec{
+							Spec: clusterv1.MachineSpec{
+								Version: "v1.26.0",
+							},
+						},
+					},
+				},
+				wantMessages: []string{"MachineSet version (v1.26.0) is not yet the same as the ControlPlane version (v1.26.2), waiting for version to be propagated to the MachineSet (\"ControlPlaneVersionSkew\" preflight check failed)"},
+				wantErr:      false,
+			},
+			{
+				name: "control plane version preflight check: skipping it for a pinned MachineDeployment topology should not skip the control plane stable check",
+				cluster: &clusterv1.Cluster{
+					ObjectMeta: metav1.ObjectMeta{
+						Namespace: ns,
+					},
+					Spec: clusterv1.ClusterSpec{
+						Topology: clusterv1.Topology{
+							ClassRef: clusterv1.ClusterClassRef{
+								Name: "class",
+							},
+							Version: "v1.26.2",
+							Workers: clusterv1.WorkersTopology{
+								MachineDeployments: []clusterv1.MachineDeploymentTopology{
+									{Name: "md-pinned", Version: "v1.26.0"},
+									{Name: "md-following"},
+								},
+							},
+						},
+						ControlPlaneRef: contract.ObjToContractVersionedObjectReference(controlPlaneUpgrading),
+					},
+				},
+				controlPlane: controlPlaneUpgrading,
+				machineSet: &clusterv1.MachineSet{
+					ObjectMeta: metav1.ObjectMeta{
+						Namespace: ns,
+						Labels: map[string]string{
+							clusterv1.ClusterTopologyMachineDeploymentNameLabel: "md-pinned",
+						},
+					},
+					Spec: clusterv1.MachineSetSpec{
+						Template: clusterv1.MachineTemplateSpec{
+							Spec: clusterv1.MachineSpec{
+								Version: "v1.26.0",
+							},
+						},
+					},
+				},
+				wantMessages: []string{"GenericControlPlane cp1 is upgrading (\"ControlPlaneIsStable\" preflight check failed)"},
+				wantErr:      false,
+			},
+			{
 				name: "control plane version preflight check: should pass if the machine set version and control plane version are the same",
 				cluster: &clusterv1.Cluster{
 					ObjectMeta: metav1.ObjectMeta{
