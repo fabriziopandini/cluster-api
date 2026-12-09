@@ -105,6 +105,81 @@ type BeforeClusterUpgradeRequest struct {
 	// workersUpgrades is the list of version upgrade steps for the workers.
 	// +optional
 	WorkersUpgrades []UpgradeStepInfo `json:"workersUpgrades,omitempty"`
+
+	// topologyInfo provides info about the control plane, the MachineDeployments and the MachinePools of the Cluster topology,
+	// including the ones pinned to a version different from the control plane.
+	// +optional
+	TopologyInfo TopologyInfo `json:"topologyInfo,omitempty,omitzero"`
+}
+
+// TopologyInfo mirrors Cluster.spec.topology, enriched with the current version and the upgrade plan of each component.
+// Note: The info is a snapshot taken when the hook is called.
+type TopologyInfo struct {
+	// controlPlane provides info about the control plane of the Cluster topology.
+	// +optional
+	ControlPlane ControlPlaneTopologyInfo `json:"controlPlane,omitempty,omitzero"`
+
+	// workers provides info about the MachineDeployments and the MachinePools of the Cluster topology.
+	// +optional
+	Workers WorkersTopologyInfo `json:"workers,omitempty,omitzero"`
+}
+
+// ControlPlaneTopologyInfo provides info about the control plane of the Cluster topology.
+type ControlPlaneTopologyInfo struct {
+	// version is the desired Kubernetes version of the control plane, i.e. Cluster.spec.topology.version.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	Version string `json:"version,omitempty"`
+
+	// currentVersion is the current Kubernetes version of the control plane.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	CurrentVersion string `json:"currentVersion,omitempty"`
+
+	// upgradePlan is the list of the remaining version upgrade steps for the control plane, if any.
+	// +optional
+	UpgradePlan []UpgradeStepInfo `json:"upgradePlan,omitempty"`
+}
+
+// WorkersTopologyInfo provides info about the MachineDeployments and the MachinePools of the Cluster topology.
+type WorkersTopologyInfo struct {
+	// machineDeployments provides info about the MachineDeployments of the Cluster topology.
+	// +optional
+	MachineDeployments []WorkerTopologyInfo `json:"machineDeployments,omitempty"`
+
+	// machinePools provides info about the MachinePools of the Cluster topology.
+	// +optional
+	MachinePools []WorkerTopologyInfo `json:"machinePools,omitempty"`
+}
+
+// WorkerTopologyInfo provides info about a MachineDeployment or a MachinePool of the Cluster topology.
+type WorkerTopologyInfo struct {
+	// name is the name of the MachineDeployment or MachinePool in the Cluster topology.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	Name string `json:"name,omitempty"`
+
+	// version is the desired Kubernetes version: the pinned version if versionPinned is true,
+	// Cluster.spec.topology.version otherwise.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	Version string `json:"version,omitempty"`
+
+	// versionPinned is true if the version field is set in the MachineDeployment or MachinePool topology, even if it is
+	// equal to Cluster.spec.topology.version. A pinned worker doesn't follow the upgrade plan of the Cluster.
+	// +optional
+	VersionPinned bool `json:"versionPinned,omitempty"`
+
+	// currentVersion is the current Kubernetes version of the MachineDeployment or MachinePool.
+	// It is empty if the MachineDeployment or MachinePool does not exist yet.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	CurrentVersion string `json:"currentVersion,omitempty"`
+
+	// upgradePlan is the list of the remaining version upgrade steps for the MachineDeployment or MachinePool, if any.
+	// It is always empty if versionPinned is true.
+	// +optional
+	UpgradePlan []UpgradeStepInfo `json:"upgradePlan,omitempty"`
 }
 
 // UpgradeStepInfo provide info about a single version upgrade step.
@@ -157,6 +232,11 @@ type BeforeControlPlaneUpgradeRequest struct {
 	// workersUpgrades is the list of the remaining version upgrade steps for workers, if any.
 	// +optional
 	WorkersUpgrades []UpgradeStepInfo `json:"workersUpgrades,omitempty"`
+
+	// topologyInfo provides info about the control plane, the MachineDeployments and the MachinePools of the Cluster topology,
+	// including the ones pinned to a version different from the control plane.
+	// +optional
+	TopologyInfo TopologyInfo `json:"topologyInfo,omitempty,omitzero"`
 }
 
 var _ RetryResponseObject = &BeforeControlPlaneUpgradeResponse{}
@@ -197,6 +277,11 @@ type AfterControlPlaneUpgradeRequest struct {
 	// workersUpgrades is the list of the remaining version upgrade steps for workers, if any.
 	// +optional
 	WorkersUpgrades []UpgradeStepInfo `json:"workersUpgrades,omitempty"`
+
+	// topologyInfo provides info about the control plane, the MachineDeployments and the MachinePools of the Cluster topology,
+	// including the ones pinned to a version different from the control plane.
+	// +optional
+	TopologyInfo TopologyInfo `json:"topologyInfo,omitempty,omitzero"`
 }
 
 var _ RetryResponseObject = &AfterControlPlaneUpgradeResponse{}
@@ -241,6 +326,11 @@ type BeforeWorkersUpgradeRequest struct {
 	// workersUpgrades is the list of the remaining version upgrade steps for workers, if any.
 	// +optional
 	WorkersUpgrades []UpgradeStepInfo `json:"workersUpgrades,omitempty"`
+
+	// topologyInfo provides info about the control plane, the MachineDeployments and the MachinePools of the Cluster topology,
+	// including the ones pinned to a version different from the control plane.
+	// +optional
+	TopologyInfo TopologyInfo `json:"topologyInfo,omitempty,omitzero"`
 }
 
 var _ RetryResponseObject = &BeforeWorkersUpgradeResponse{}
@@ -281,6 +371,11 @@ type AfterWorkersUpgradeRequest struct {
 	// workersUpgrades is the list of the remaining version upgrade steps for workers, if any.
 	// +optional
 	WorkersUpgrades []UpgradeStepInfo `json:"workersUpgrades,omitempty"`
+
+	// topologyInfo provides info about the control plane, the MachineDeployments and the MachinePools of the Cluster topology,
+	// including the ones pinned to a version different from the control plane.
+	// +optional
+	TopologyInfo TopologyInfo `json:"topologyInfo,omitempty,omitzero"`
 }
 
 var _ RetryResponseObject = &AfterWorkersUpgradeResponse{}
@@ -313,6 +408,12 @@ type AfterClusterUpgradeRequest struct {
 	// kubernetesVersion is the Kubernetes version after upgrade.
 	// +required
 	KubernetesVersion string `json:"kubernetesVersion"`
+
+	// topologyInfo provides info about the control plane, the MachineDeployments and the MachinePools of the Cluster topology,
+	// including the ones pinned to a version different from the control plane.
+	// Note: The upgrade plans are always empty, because the upgrade is completed.
+	// +optional
+	TopologyInfo TopologyInfo `json:"topologyInfo,omitempty,omitzero"`
 }
 
 var _ ResponseObject = &AfterClusterUpgradeResponse{}

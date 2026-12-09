@@ -69,7 +69,27 @@ cluster:
 fromControlPlaneKubernetesVersion: "v1.29.0"
 fromWorkersKubernetesVersion: "v1.29.0"
 toKubernetesVersion: "v1.33.0"
+topologyInfo:
+  controlPlane:
+    version: v1.33.0
+    currentVersion: v1.29.0
+  workers:
+    machineDeployments:
+      - name: md-follows-cluster
+        version: v1.33.0
+        currentVersion: v1.29.0
+      - name: md-pinned
+        version: v1.28.0
+        versionPinned: true
+        currentVersion: v1.28.0
 ```
+
+Note: `topologyInfo` mirrors `Cluster.spec.topology` and is informational. It provides the desired `version` and the `currentVersion`
+of the control plane and of each MachineDeployment/MachinePool, and it allows to know which workers are pinned to a version
+(`versionPinned: true`). The `upgradePlan` fields are always empty, because the plan is the output of this hook.
+`fromWorkersKubernetesVersion` is the min current version of the workers following `Cluster.spec.topology.version`, pinned workers are not
+considered because they don't follow the upgrade plan of the Cluster. Note that the response of the hook is cached
+using `fromControlPlaneKubernetesVersion`, `fromWorkersKubernetesVersion` and `toKubernetesVersion` only, so the plan must not depend on `topologyInfo`.
 
 Example Response:
 

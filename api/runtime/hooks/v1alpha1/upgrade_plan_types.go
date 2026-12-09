@@ -49,6 +49,14 @@ type GenerateUpgradePlanRequest struct {
 	// +required
 	// +kubebuilder:validation:MinLength=1
 	ToKubernetesVersion string `json:"toKubernetesVersion,omitempty"`
+
+	// topologyInfo provides info about the control plane, the MachineDeployments and the MachinePools of the Cluster topology,
+	// including the ones pinned to a version different from the control plane.
+	// Note: The upgrade plans are not set, because they are the output of this hook; extensions should return the same plan
+	// for the same fromControlPlaneKubernetesVersion, fromWorkersKubernetesVersion and toKubernetesVersion, because the
+	// response is cached using only them.
+	// +optional
+	TopologyInfo TopologyInfo `json:"topologyInfo,omitempty,omitzero"`
 }
 
 var _ ResponseObject = &GenerateUpgradePlanResponse{}

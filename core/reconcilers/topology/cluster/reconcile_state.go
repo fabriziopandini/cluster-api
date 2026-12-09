@@ -42,6 +42,7 @@ import (
 	runtimecatalog "sigs.k8s.io/cluster-api/api/runtime/catalog"
 	runtimehooksv1 "sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1"
 	"sigs.k8s.io/cluster-api/core/reconcilers/topology/cluster/structuredmerge"
+	"sigs.k8s.io/cluster-api/exp/topology/desiredstate"
 	"sigs.k8s.io/cluster-api/exp/topology/scope"
 	"sigs.k8s.io/cluster-api/internal/contract"
 	"sigs.k8s.io/cluster-api/internal/topology/check"
@@ -274,6 +275,8 @@ func (r *Reconciler) callAfterClusterUpgrade(ctx context.Context, s *scope.Scope
 			hookRequest := &runtimehooksv1.AfterClusterUpgradeRequest{
 				Cluster:           *cleanupCluster(s.Current.Cluster),
 				KubernetesVersion: s.Current.Cluster.Spec.Topology.Version,
+				// Note: The control plane is at the topology version, because the upgrade is completed.
+				TopologyInfo: desiredstate.ComputeTopologyInfo(s, s.Current.Cluster.Spec.Topology.Version),
 			}
 			hookResponse := &runtimehooksv1.AfterClusterUpgradeResponse{}
 			if err := r.RuntimeClient.CallAllExtensions(ctx, runtimehooksv1.AfterClusterUpgrade, s.Current.Cluster, hookRequest, hookResponse); err != nil {

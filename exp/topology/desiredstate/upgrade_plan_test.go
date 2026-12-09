@@ -1426,7 +1426,7 @@ func TestGetUpgradePlanFromExtension(t *testing.T) {
 
 	// Call GetUpgradePlanFromExtension
 	generateUpgradePlanCache := cache.New[GenerateUpgradePlanCacheEntry](ctx, 10*time.Minute)
-	f := GetUpgradePlanFromExtension(fakeRuntimeClient, generateUpgradePlanCache, cluster, "test-extension")
+	f := GetUpgradePlanFromExtension(fakeRuntimeClient, generateUpgradePlanCache, cluster, runtimehooksv1.TopologyInfo{}, "test-extension")
 	controlPlaneUpgradePlan, workersUpgradePlan, err := f(ctx, "v1.33.0", "v1.31.0", "v1.31.0")
 
 	g.Expect(err).ToNot(HaveOccurred())
@@ -1449,7 +1449,7 @@ func TestGetUpgradePlanFromExtension(t *testing.T) {
 	g.Expect(cacheEntry).To(Equal(wantCacheEntry))
 
 	// Call GetUpgradePlanFromExtension again and verify the cache hit.
-	f = GetUpgradePlanFromExtension(fakeRuntimeClient, generateUpgradePlanCache, cluster, "test-extension")
+	f = GetUpgradePlanFromExtension(fakeRuntimeClient, generateUpgradePlanCache, cluster, runtimehooksv1.TopologyInfo{}, "test-extension")
 	controlPlaneUpgradePlan, workersUpgradePlan, err = f(ctx, "v1.33.0", "v1.31.0", "v1.31.0")
 	g.Expect(err).ToNot(HaveOccurred())
 	g.Expect(fakeRuntimeClient.CallCount(runtimehooksv1.GenerateUpgradePlan)).To(Equal(1))
@@ -1512,7 +1512,7 @@ func TestGetUpgradePlanFromExtension_Errors(t *testing.T) {
 			fakeRuntimeClient := fakeRuntimeClientBuilder.Build()
 
 			// Call GetUpgradePlanFromExtension
-			f := GetUpgradePlanFromExtension(fakeRuntimeClient, cache.New[GenerateUpgradePlanCacheEntry](ctx, 10*time.Minute), cluster, "test-extension")
+			f := GetUpgradePlanFromExtension(fakeRuntimeClient, cache.New[GenerateUpgradePlanCacheEntry](ctx, 10*time.Minute), cluster, runtimehooksv1.TopologyInfo{}, "test-extension")
 			_, _, err := f(ctx, tt.desiredVersion, tt.currentControlPlaneVersion, tt.currentMinWorkersVersion)
 
 			g.Expect(err).To(HaveOccurred())
