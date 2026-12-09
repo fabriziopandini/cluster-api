@@ -126,7 +126,7 @@ func (g *generator) Generate(ctx context.Context, s *scope.Scope) (*scope.Cluste
 	// Runtime extension takes precedence if defined.
 	getUpgradePlan := GetUpgradePlanOneMinor
 	if s.Blueprint.ClusterClass.Spec.Upgrade.External.GenerateUpgradePlanExtension != "" {
-		getUpgradePlan = GetUpgradePlanFromExtension(g.RuntimeClient, g.getUpgradePlanCache, s.Current.Cluster, s.Blueprint.ClusterClass.Spec.Upgrade.External.GenerateUpgradePlanExtension)
+		getUpgradePlan = GetUpgradePlanFromExtension(g.RuntimeClient, g.getUpgradePlanCache, s.Current.Cluster, ComputeTopologyInfo(s, currentControlPlaneVersion(s)), s.Blueprint.ClusterClass.Spec.Upgrade.External.GenerateUpgradePlanExtension)
 	} else if len(s.Blueprint.ClusterClass.Spec.KubernetesVersions) > 0 {
 		getUpgradePlan = GetUpgradePlanFromClusterClassVersions(s.Blueprint.ClusterClass.Spec.KubernetesVersions)
 	}

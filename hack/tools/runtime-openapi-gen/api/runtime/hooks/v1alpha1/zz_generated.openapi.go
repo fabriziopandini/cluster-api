@@ -63,6 +63,7 @@ func GetOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenA
 		"sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.ControlPlaneBuiltins":                                 schema_api_runtime_hooks_v1alpha1_ControlPlaneBuiltins(ref),
 		"sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.ControlPlaneMachineTemplateBuiltins":                  schema_api_runtime_hooks_v1alpha1_ControlPlaneMachineTemplateBuiltins(ref),
 		"sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.ControlPlaneMachineTemplateInfrastructureRefBuiltins": schema_api_runtime_hooks_v1alpha1_ControlPlaneMachineTemplateInfrastructureRefBuiltins(ref),
+		"sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.ControlPlaneTopologyInfo":                             schema_api_runtime_hooks_v1alpha1_ControlPlaneTopologyInfo(ref),
 		"sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.DiscoverVariablesRequest":                             schema_api_runtime_hooks_v1alpha1_DiscoverVariablesRequest(ref),
 		"sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.DiscoverVariablesResponse":                            schema_api_runtime_hooks_v1alpha1_DiscoverVariablesResponse(ref),
 		"sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.DiscoveryRequest":                                     schema_api_runtime_hooks_v1alpha1_DiscoveryRequest(ref),
@@ -83,6 +84,7 @@ func GetOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenA
 		"sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.MachinePoolBuiltins":                                  schema_api_runtime_hooks_v1alpha1_MachinePoolBuiltins(ref),
 		"sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.ObjectMeta":                                           schema_api_runtime_hooks_v1alpha1_ObjectMeta(ref),
 		"sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.Patch":                                                schema_api_runtime_hooks_v1alpha1_Patch(ref),
+		"sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.TopologyInfo":                                         schema_api_runtime_hooks_v1alpha1_TopologyInfo(ref),
 		"sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.UpdateMachineRequest":                                 schema_api_runtime_hooks_v1alpha1_UpdateMachineRequest(ref),
 		"sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.UpdateMachineRequestObjects":                          schema_api_runtime_hooks_v1alpha1_UpdateMachineRequestObjects(ref),
 		"sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.UpdateMachineResponse":                                schema_api_runtime_hooks_v1alpha1_UpdateMachineResponse(ref),
@@ -92,6 +94,8 @@ func GetOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenA
 		"sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.ValidateTopologyRequestItem":                          schema_api_runtime_hooks_v1alpha1_ValidateTopologyRequestItem(ref),
 		"sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.ValidateTopologyResponse":                             schema_api_runtime_hooks_v1alpha1_ValidateTopologyResponse(ref),
 		"sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.Variable":                                             schema_api_runtime_hooks_v1alpha1_Variable(ref),
+		"sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.WorkerTopologyInfo":                                   schema_api_runtime_hooks_v1alpha1_WorkerTopologyInfo(ref),
+		"sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.WorkersTopologyInfo":                                  schema_api_runtime_hooks_v1alpha1_WorkersTopologyInfo(ref),
 	}
 }
 
@@ -147,12 +151,19 @@ func schema_api_runtime_hooks_v1alpha1_AfterClusterUpgradeRequest(ref common.Ref
 							Format:      "",
 						},
 					},
+					"topologyInfo": {
+						SchemaProps: spec.SchemaProps{
+							Description: "topologyInfo provides info about the control plane, the MachineDeployments and the MachinePools of the Cluster topology, including the ones pinned to a version different from the control plane. Note: The upgrade plans are always empty, because the upgrade is completed.",
+							Default:     map[string]interface{}{},
+							Ref:         ref("sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.TopologyInfo"),
+						},
+					},
 				},
 				Required: []string{"cluster", "kubernetesVersion"},
 			},
 		},
 		Dependencies: []string{
-			"sigs.k8s.io/cluster-api/api/core/v1beta2.Cluster"},
+			"sigs.k8s.io/cluster-api/api/core/v1beta2.Cluster", "sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.TopologyInfo"},
 	}
 }
 
@@ -385,12 +396,19 @@ func schema_api_runtime_hooks_v1alpha1_AfterControlPlaneUpgradeRequest(ref commo
 							},
 						},
 					},
+					"topologyInfo": {
+						SchemaProps: spec.SchemaProps{
+							Description: "topologyInfo provides info about the control plane, the MachineDeployments and the MachinePools of the Cluster topology, including the ones pinned to a version different from the control plane.",
+							Default:     map[string]interface{}{},
+							Ref:         ref("sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.TopologyInfo"),
+						},
+					},
 				},
 				Required: []string{"cluster", "kubernetesVersion"},
 			},
 		},
 		Dependencies: []string{
-			"sigs.k8s.io/cluster-api/api/core/v1beta2.Cluster", "sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.UpgradeStepInfo"},
+			"sigs.k8s.io/cluster-api/api/core/v1beta2.Cluster", "sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.TopologyInfo", "sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.UpgradeStepInfo"},
 	}
 }
 
@@ -526,12 +544,19 @@ func schema_api_runtime_hooks_v1alpha1_AfterWorkersUpgradeRequest(ref common.Ref
 							},
 						},
 					},
+					"topologyInfo": {
+						SchemaProps: spec.SchemaProps{
+							Description: "topologyInfo provides info about the control plane, the MachineDeployments and the MachinePools of the Cluster topology, including the ones pinned to a version different from the control plane.",
+							Default:     map[string]interface{}{},
+							Ref:         ref("sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.TopologyInfo"),
+						},
+					},
 				},
 				Required: []string{"cluster", "kubernetesVersion"},
 			},
 		},
 		Dependencies: []string{
-			"sigs.k8s.io/cluster-api/api/core/v1beta2.Cluster", "sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.UpgradeStepInfo"},
+			"sigs.k8s.io/cluster-api/api/core/v1beta2.Cluster", "sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.TopologyInfo", "sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.UpgradeStepInfo"},
 	}
 }
 
@@ -885,12 +910,19 @@ func schema_api_runtime_hooks_v1alpha1_BeforeClusterUpgradeRequest(ref common.Re
 							},
 						},
 					},
+					"topologyInfo": {
+						SchemaProps: spec.SchemaProps{
+							Description: "topologyInfo provides info about the control plane, the MachineDeployments and the MachinePools of the Cluster topology, including the ones pinned to a version different from the control plane.",
+							Default:     map[string]interface{}{},
+							Ref:         ref("sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.TopologyInfo"),
+						},
+					},
 				},
 				Required: []string{"cluster", "fromKubernetesVersion", "toKubernetesVersion"},
 			},
 		},
 		Dependencies: []string{
-			"sigs.k8s.io/cluster-api/api/core/v1beta2.Cluster", "sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.UpgradeStepInfo"},
+			"sigs.k8s.io/cluster-api/api/core/v1beta2.Cluster", "sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.TopologyInfo", "sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.UpgradeStepInfo"},
 	}
 }
 
@@ -1034,12 +1066,19 @@ func schema_api_runtime_hooks_v1alpha1_BeforeControlPlaneUpgradeRequest(ref comm
 							},
 						},
 					},
+					"topologyInfo": {
+						SchemaProps: spec.SchemaProps{
+							Description: "topologyInfo provides info about the control plane, the MachineDeployments and the MachinePools of the Cluster topology, including the ones pinned to a version different from the control plane.",
+							Default:     map[string]interface{}{},
+							Ref:         ref("sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.TopologyInfo"),
+						},
+					},
 				},
 				Required: []string{"cluster", "fromKubernetesVersion", "toKubernetesVersion"},
 			},
 		},
 		Dependencies: []string{
-			"sigs.k8s.io/cluster-api/api/core/v1beta2.Cluster", "sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.UpgradeStepInfo"},
+			"sigs.k8s.io/cluster-api/api/core/v1beta2.Cluster", "sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.TopologyInfo", "sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.UpgradeStepInfo"},
 	}
 }
 
@@ -1183,12 +1222,19 @@ func schema_api_runtime_hooks_v1alpha1_BeforeWorkersUpgradeRequest(ref common.Re
 							},
 						},
 					},
+					"topologyInfo": {
+						SchemaProps: spec.SchemaProps{
+							Description: "topologyInfo provides info about the control plane, the MachineDeployments and the MachinePools of the Cluster topology, including the ones pinned to a version different from the control plane.",
+							Default:     map[string]interface{}{},
+							Ref:         ref("sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.TopologyInfo"),
+						},
+					},
 				},
 				Required: []string{"cluster", "fromKubernetesVersion", "toKubernetesVersion"},
 			},
 		},
 		Dependencies: []string{
-			"sigs.k8s.io/cluster-api/api/core/v1beta2.Cluster", "sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.UpgradeStepInfo"},
+			"sigs.k8s.io/cluster-api/api/core/v1beta2.Cluster", "sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.TopologyInfo", "sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.UpgradeStepInfo"},
 	}
 }
 
@@ -2032,6 +2078,49 @@ func schema_api_runtime_hooks_v1alpha1_ControlPlaneMachineTemplateInfrastructure
 	}
 }
 
+func schema_api_runtime_hooks_v1alpha1_ControlPlaneTopologyInfo(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "ControlPlaneTopologyInfo provides info about the control plane of the Cluster topology.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"version": {
+						SchemaProps: spec.SchemaProps{
+							Description: "version is the desired Kubernetes version of the control plane, i.e. Cluster.spec.topology.version.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"currentVersion": {
+						SchemaProps: spec.SchemaProps{
+							Description: "currentVersion is the current Kubernetes version of the control plane.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"upgradePlan": {
+						SchemaProps: spec.SchemaProps{
+							Description: "upgradePlan is the list of the remaining version upgrade steps for the control plane, if any.",
+							Type:        []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Default: map[string]interface{}{},
+										Ref:     ref("sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.UpgradeStepInfo"),
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+		Dependencies: []string{
+			"sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.UpgradeStepInfo"},
+	}
+}
+
 func schema_api_runtime_hooks_v1alpha1_DiscoverVariablesRequest(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
@@ -2578,12 +2667,19 @@ func schema_api_runtime_hooks_v1alpha1_GenerateUpgradePlanRequest(ref common.Ref
 							Format:      "",
 						},
 					},
+					"topologyInfo": {
+						SchemaProps: spec.SchemaProps{
+							Description: "topologyInfo provides info about the control plane, the MachineDeployments and the MachinePools of the Cluster topology, including the ones pinned to a version different from the control plane. Note: The upgrade plans are not set, because they are the output of this hook; extensions should return the same plan for the same fromControlPlaneKubernetesVersion, fromWorkersKubernetesVersion and toKubernetesVersion, because the response is cached using only them.",
+							Default:     map[string]interface{}{},
+							Ref:         ref("sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.TopologyInfo"),
+						},
+					},
 				},
 				Required: []string{"cluster", "fromControlPlaneKubernetesVersion", "toKubernetesVersion"},
 			},
 		},
 		Dependencies: []string{
-			"sigs.k8s.io/cluster-api/api/core/v1beta2.Cluster"},
+			"sigs.k8s.io/cluster-api/api/core/v1beta2.Cluster", "sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.TopologyInfo"},
 	}
 }
 
@@ -3015,6 +3111,35 @@ func schema_api_runtime_hooks_v1alpha1_Patch(ref common.ReferenceCallback) commo
 	}
 }
 
+func schema_api_runtime_hooks_v1alpha1_TopologyInfo(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "TopologyInfo mirrors Cluster.spec.topology, enriched with the current version and the upgrade plan of each component. Note: The info is a snapshot taken when the hook is called.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"controlPlane": {
+						SchemaProps: spec.SchemaProps{
+							Description: "controlPlane provides info about the control plane of the Cluster topology.",
+							Default:     map[string]interface{}{},
+							Ref:         ref("sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.ControlPlaneTopologyInfo"),
+						},
+					},
+					"workers": {
+						SchemaProps: spec.SchemaProps{
+							Description: "workers provides info about the MachineDeployments and the MachinePools of the Cluster topology.",
+							Default:     map[string]interface{}{},
+							Ref:         ref("sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.WorkersTopologyInfo"),
+						},
+					},
+				},
+			},
+		},
+		Dependencies: []string{
+			"sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.ControlPlaneTopologyInfo", "sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.WorkersTopologyInfo"},
+	}
+}
+
 func schema_api_runtime_hooks_v1alpha1_UpdateMachineRequest(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
@@ -3392,5 +3517,106 @@ func schema_api_runtime_hooks_v1alpha1_Variable(ref common.ReferenceCallback) co
 		},
 		Dependencies: []string{
 			"k8s.io/apiextensions-api/pkg/apis/apiextensions/v1.JSON"},
+	}
+}
+
+func schema_api_runtime_hooks_v1alpha1_WorkerTopologyInfo(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "WorkerTopologyInfo provides info about a MachineDeployment or a MachinePool of the Cluster topology.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"name": {
+						SchemaProps: spec.SchemaProps{
+							Description: "name is the name of the MachineDeployment or MachinePool in the Cluster topology.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"version": {
+						SchemaProps: spec.SchemaProps{
+							Description: "version is the desired Kubernetes version: the pinned version if versionPinned is true, Cluster.spec.topology.version otherwise.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"versionPinned": {
+						SchemaProps: spec.SchemaProps{
+							Description: "versionPinned is true if the version field is set in the MachineDeployment or MachinePool topology, even if it is equal to Cluster.spec.topology.version. A pinned worker doesn't follow the upgrade plan of the Cluster.",
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
+					"currentVersion": {
+						SchemaProps: spec.SchemaProps{
+							Description: "currentVersion is the current Kubernetes version of the MachineDeployment or MachinePool. It is empty if the MachineDeployment or MachinePool does not exist yet.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"upgradePlan": {
+						SchemaProps: spec.SchemaProps{
+							Description: "upgradePlan is the list of the remaining version upgrade steps for the MachineDeployment or MachinePool, if any. It is always empty if versionPinned is true.",
+							Type:        []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Default: map[string]interface{}{},
+										Ref:     ref("sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.UpgradeStepInfo"),
+									},
+								},
+							},
+						},
+					},
+				},
+				Required: []string{"name", "version"},
+			},
+		},
+		Dependencies: []string{
+			"sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.UpgradeStepInfo"},
+	}
+}
+
+func schema_api_runtime_hooks_v1alpha1_WorkersTopologyInfo(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "WorkersTopologyInfo provides info about the MachineDeployments and the MachinePools of the Cluster topology.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"machineDeployments": {
+						SchemaProps: spec.SchemaProps{
+							Description: "machineDeployments provides info about the MachineDeployments of the Cluster topology.",
+							Type:        []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Default: map[string]interface{}{},
+										Ref:     ref("sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.WorkerTopologyInfo"),
+									},
+								},
+							},
+						},
+					},
+					"machinePools": {
+						SchemaProps: spec.SchemaProps{
+							Description: "machinePools provides info about the MachinePools of the Cluster topology.",
+							Type:        []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Default: map[string]interface{}{},
+										Ref:     ref("sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.WorkerTopologyInfo"),
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+		Dependencies: []string{
+			"sigs.k8s.io/cluster-api/api/runtime/hooks/v1alpha1.WorkerTopologyInfo"},
 	}
 }

@@ -92,6 +92,7 @@ func (g *generator) callBeforeClusterUpgradeHook(ctx context.Context, s *scope.S
 			ToKubernetesVersion:   topologyVersion,
 			ControlPlaneUpgrades:  toUpgradeStep(s.UpgradeTracker.ControlPlane.UpgradePlan),
 			WorkersUpgrades:       toUpgradeStep(s.UpgradeTracker.MachineDeployments.UpgradePlan, s.UpgradeTracker.MachinePools.UpgradePlan),
+			TopologyInfo:          ComputeTopologyInfo(s, *currentVersion),
 		}
 		hookResponse := &runtimehooksv1.BeforeClusterUpgradeResponse{}
 		if err := g.RuntimeClient.CallAllExtensions(ctx, runtimehooksv1.BeforeClusterUpgrade, s.Current.Cluster, hookRequest, hookResponse); err != nil {
@@ -143,6 +144,7 @@ func (g *generator) callBeforeControlPlaneUpgradeHook(ctx context.Context, s *sc
 		ToKubernetesVersion:   nextVersion,
 		ControlPlaneUpgrades:  toUpgradeStep(s.UpgradeTracker.ControlPlane.UpgradePlan),
 		WorkersUpgrades:       toUpgradeStep(s.UpgradeTracker.MachineDeployments.UpgradePlan, s.UpgradeTracker.MachinePools.UpgradePlan),
+		TopologyInfo:          ComputeTopologyInfo(s, *currentVersion),
 	}
 	hookResponse := &runtimehooksv1.BeforeControlPlaneUpgradeResponse{}
 	if err := g.RuntimeClient.CallAllExtensions(ctx, runtimehooksv1.BeforeControlPlaneUpgrade, s.Current.Cluster, hookRequest, hookResponse); err != nil {
@@ -198,6 +200,7 @@ func (g *generator) callAfterControlPlaneUpgradeHook(ctx context.Context, s *sco
 			KubernetesVersion:    *currentVersion,
 			ControlPlaneUpgrades: toUpgradeStep(s.UpgradeTracker.ControlPlane.UpgradePlan),
 			WorkersUpgrades:      toUpgradeStep(s.UpgradeTracker.MachineDeployments.UpgradePlan, s.UpgradeTracker.MachinePools.UpgradePlan),
+			TopologyInfo:         ComputeTopologyInfo(s, *currentVersion),
 		}
 		hookResponse := &runtimehooksv1.AfterControlPlaneUpgradeResponse{}
 		if err := g.RuntimeClient.CallAllExtensions(ctx, runtimehooksv1.AfterControlPlaneUpgrade, s.Current.Cluster, hookRequest, hookResponse); err != nil {
@@ -256,6 +259,7 @@ func (g *generator) callBeforeWorkersUpgradeHook(ctx context.Context, s *scope.S
 			ToKubernetesVersion:   nextVersion,
 			ControlPlaneUpgrades:  toUpgradeStep(s.UpgradeTracker.ControlPlane.UpgradePlan),
 			WorkersUpgrades:       toUpgradeStep(s.UpgradeTracker.MachineDeployments.UpgradePlan, s.UpgradeTracker.MachinePools.UpgradePlan),
+			TopologyInfo:          ComputeTopologyInfo(s, *currentVersion),
 		}
 		hookResponse := &runtimehooksv1.BeforeWorkersUpgradeResponse{}
 		if err := g.RuntimeClient.CallAllExtensions(ctx, runtimehooksv1.BeforeWorkersUpgrade, s.Current.Cluster, hookRequest, hookResponse); err != nil {
@@ -316,6 +320,7 @@ func (g *generator) callAfterWorkersUpgradeHook(ctx context.Context, s *scope.Sc
 			KubernetesVersion:    *currentVersion,
 			ControlPlaneUpgrades: toUpgradeStep(s.UpgradeTracker.ControlPlane.UpgradePlan),
 			WorkersUpgrades:      toUpgradeStep(s.UpgradeTracker.MachineDeployments.UpgradePlan, s.UpgradeTracker.MachinePools.UpgradePlan),
+			TopologyInfo:         ComputeTopologyInfo(s, *currentVersion),
 		}
 		hookResponse := &runtimehooksv1.AfterWorkersUpgradeResponse{}
 		if err := g.RuntimeClient.CallAllExtensions(ctx, runtimehooksv1.AfterWorkersUpgrade, s.Current.Cluster, hookRequest, hookResponse); err != nil {

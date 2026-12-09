@@ -154,10 +154,42 @@ controlPlaneUpgrades:
 workersUpgrades:
   - version: v1.32.3
   - version: v1.33.0
+topologyInfo:
+  controlPlane:
+    version: v1.33.0
+    currentVersion: v1.30.0
+    upgradePlan:
+      - version: v1.31.0
+      - version: v1.32.3
+      - version: v1.33.0
+  workers:
+    machineDeployments:
+      - name: md-follows-cluster
+        version: v1.33.0
+        currentVersion: v1.30.0
+        upgradePlan:
+          - version: v1.32.3
+          - version: v1.33.0
+      - name: md-pinned
+        version: v1.30.0
+        versionPinned: true
+        currentVersion: v1.30.0
 ```
 
 Note: The `controlPlaneUpgrades` and the `workersUpgrades` fields contain the intermediate steps to reach the target version,
 which is also included in the list.
+
+Note: The `topologyInfo` field mirrors `Cluster.spec.topology` and provides, for the control plane and for each
+MachineDeployment/MachinePool, the desired `version`, the `currentVersion` (empty if the object does not exist yet) and the remaining `upgradePlan`.
+It is available in the `BeforeClusterUpgrade`, `BeforeControlPlaneUpgrade`, `AfterControlPlaneUpgrade`, `BeforeWorkersUpgrade`,
+`AfterWorkersUpgrade` and `AfterClusterUpgrade` hooks, and it is informational; it is a snapshot taken when the hook is called.
+- MachineDeployments/MachinePools with `versionPinned: true` have the `version` field set in the Cluster topology: their `version` is the pinned version,
+  they have no `upgradePlan`, and they are not part of `workersUpgrades` and of the workers hooks (see [worker version pinning](../../user/guide/lifecycle/upgrades.md#worker-version-pinning)).
+  Accordingly, `fromWorkersKubernetesVersion`, `workersUpgrades` and the `BeforeWorkersUpgrade`/`AfterWorkersUpgrade` hooks only consider
+  the MachineDeployments/MachinePools following `Cluster.spec.topology.version`.
+- For the other workers the `upgradePlan` contains the steps of `workersUpgrades` after their `currentVersion`; the next step
+  a worker will actually pick up is decided by the system when its rollout starts.
+- `AfterClusterUpgrade.kubernetesVersion` is `Cluster.spec.topology.version`, pinned workers might be at a different version.
 
 Example Response:
 
@@ -206,10 +238,32 @@ controlPlaneUpgrades:
 workersUpgrades:
   - version: v1.32.3
   - version: v1.33.0
+topologyInfo:
+  controlPlane:
+    version: v1.33.0
+    currentVersion: v1.30.0
+    upgradePlan:
+      - version: v1.31.0
+      - version: v1.32.3
+      - version: v1.33.0
+  workers:
+    machineDeployments:
+      - name: md-follows-cluster
+        version: v1.33.0
+        currentVersion: v1.30.0
+        upgradePlan:
+          - version: v1.32.3
+          - version: v1.33.0
+      - name: md-pinned
+        version: v1.30.0
+        versionPinned: true
+        currentVersion: v1.30.0
 ```
 
 Note: The `controlPlaneUpgrades` and the `workersUpgrades` fields contain the intermediate steps to reach the target version,
 which is also included in the list.
+
+Note: See the notes about `topologyInfo` in [BeforeClusterUpgrade](#beforeclusterupgrade).
 
 Example Response:
 
@@ -257,18 +311,38 @@ cluster:
     ...
   status:
     ...
-kubernetesVersion: "v1.30.0"
+kubernetesVersion: "v1.31.0"
 controlPlaneUpgrades:
-  - version: v1.31.0
   - version: v1.32.3
   - version: v1.33.0
 workersUpgrades:
   - version: v1.32.3
   - version: v1.33.0
+topologyInfo:
+  controlPlane:
+    version: v1.33.0
+    currentVersion: v1.31.0
+    upgradePlan:
+      - version: v1.32.3
+      - version: v1.33.0
+  workers:
+    machineDeployments:
+      - name: md-follows-cluster
+        version: v1.33.0
+        currentVersion: v1.30.0
+        upgradePlan:
+          - version: v1.32.3
+          - version: v1.33.0
+      - name: md-pinned
+        version: v1.30.0
+        versionPinned: true
+        currentVersion: v1.30.0
 ```
 
 Note: The `controlPlaneUpgrades` and the `workersUpgrades` fields contain the intermediate steps to reach the target version,
 which is also included in the list.
+
+Note: See the notes about `topologyInfo` in [BeforeClusterUpgrade](#beforeclusterupgrade).
 
 Example Response:
 
@@ -314,10 +388,32 @@ controlPlaneUpgrades:
 workersUpgrades:
   - version: v1.32.3
   - version: v1.33.0
+topologyInfo:
+  controlPlane:
+    version: v1.33.0
+    currentVersion: v1.30.0
+    upgradePlan:
+      - version: v1.31.0
+      - version: v1.32.3
+      - version: v1.33.0
+  workers:
+    machineDeployments:
+      - name: md-follows-cluster
+        version: v1.33.0
+        currentVersion: v1.30.0
+        upgradePlan:
+          - version: v1.32.3
+          - version: v1.33.0
+      - name: md-pinned
+        version: v1.30.0
+        versionPinned: true
+        currentVersion: v1.30.0
 ```
 
 Note: The `controlPlaneUpgrades` and the `workersUpgrades` fields contain the intermediate steps to reach the target version,
 which is also included in the list.
+
+Note: See the notes about `topologyInfo` in [BeforeClusterUpgrade](#beforeclusterupgrade).
 
 Example Response:
 
@@ -354,18 +450,34 @@ cluster:
    ...
   status:
    ...
-kubernetesVersion: "v1.30.0"
+kubernetesVersion: "v1.32.3"
 controlPlaneUpgrades:
-  - version: v1.31.0
-  - version: v1.32.3
   - version: v1.33.0
 workersUpgrades:
-  - version: v1.32.3
   - version: v1.33.0
+topologyInfo:
+  controlPlane:
+    version: v1.33.0
+    currentVersion: v1.32.3
+    upgradePlan:
+      - version: v1.33.0
+  workers:
+    machineDeployments:
+      - name: md-follows-cluster
+        version: v1.33.0
+        currentVersion: v1.32.3
+        upgradePlan:
+          - version: v1.33.0
+      - name: md-pinned
+        version: v1.30.0
+        versionPinned: true
+        currentVersion: v1.30.0
 ```
 
 Note: The `controlPlaneUpgrades` and the `workersUpgrades` fields contain the intermediate steps to reach the target version,
 which is also included in the list.
+
+Note: See the notes about `topologyInfo` in [BeforeClusterUpgrade](#beforeclusterupgrade).
 
 Example Response:
 
@@ -399,8 +511,24 @@ cluster:
    ...
   status:
    ...
-kubernetesVersion: "v1.22.0"
+kubernetesVersion: "v1.33.0"
+topologyInfo:
+  controlPlane:
+    version: v1.33.0
+    currentVersion: v1.33.0
+  workers:
+    machineDeployments:
+      - name: md-follows-cluster
+        version: v1.33.0
+        currentVersion: v1.33.0
+      - name: md-pinned
+        version: v1.30.0
+        versionPinned: true
+        currentVersion: v1.30.0
 ```
+
+Note: See the notes about `topologyInfo` in [BeforeClusterUpgrade](#beforeclusterupgrade). In this hook all the `upgradePlan` fields
+are empty, because the upgrade is completed, and pinned workers can still be at a version different from `kubernetesVersion`.
 
 Example Response:
 
