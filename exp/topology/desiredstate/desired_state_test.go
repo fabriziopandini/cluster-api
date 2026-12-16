@@ -3021,6 +3021,16 @@ func TestComputeMachineDeploymentVersion(t *testing.T) {
 			expectPendingUpgrade:          true,
 		},
 		{
+			// Note: The workers plan starts from the lowest version among the machine deployments, including the ones that are being deleted.
+			name:                          "should return machine deployment's spec.template.spec.version, and not lower it, if the first step of the upgrade plan is lower than it",
+			currentMachineDeploymentState: currentMachineDeploymentState,
+			upgradingMachineDeployments:   []string{},
+			topologyVersion:               "v1.2.3",
+			upgradePlan:                   []string{"v1.2.1", "v1.2.3"},
+			expectedVersion:               "v1.2.2",
+			expectPendingUpgrade:          true,
+		},
+		{
 			name:                          "should return cluster.spec.topology.version if the control plane is not upgrading, not scaling, not ready to upgrade and none of the machine deployments are upgrading",
 			currentMachineDeploymentState: currentMachineDeploymentState,
 			upgradingMachineDeployments:   []string{},
@@ -3325,6 +3335,16 @@ func TestComputeMachinePoolVersion(t *testing.T) {
 			upgradingMachinePools:   []string{},
 			topologyVersion:         "v1.2.3",
 			upgradePlan:             []string{"v1.2.2", "v1.2.3"},
+			expectedVersion:         "v1.2.2",
+			expectPendingUpgrade:    true,
+		},
+		{
+			// Note: The workers plan starts from the lowest version among the MachinePools, including the ones that are being deleted.
+			name:                    "should return MachinePool's spec.template.spec.version, and not lower it, if the first step of the upgrade plan is lower than it",
+			currentMachinePoolState: currentMachinePoolState,
+			upgradingMachinePools:   []string{},
+			topologyVersion:         "v1.2.3",
+			upgradePlan:             []string{"v1.2.1", "v1.2.3"},
 			expectedVersion:         "v1.2.2",
 			expectPendingUpgrade:    true,
 		},

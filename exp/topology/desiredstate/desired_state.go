@@ -25,6 +25,7 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/blang/semver/v4"
 	pkgerrors "github.com/pkg/errors"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -1206,6 +1207,24 @@ func (g *generator) computeMachineDeploymentVersion(ctx context.Context, s *scop
 		return currentVersion, nil
 	}
 
+	// Note: Intentionally never pick a version lower than the current one. The upgrade plan for workers starts from the
+	// lowest version among all the workers still existing, including the ones being deleted, which can be lower than
+	// the version of this MachineDeployment. Lowering it would be a downgrade.
+	// Example: the topology is at v1.35.0 and the control plane is already there (so the control plane upgrade plan is empty
+	// and the workers upgrade plan is not constrained to versions at or above the control plane version). md-a was removed
+	// from the topology and it is still being deleted at v1.32.0, md-b is a worker of the topology at v1.34.0. The workers plan
+	// returned by a GenerateUpgradePlan extension is [v1.33.0, v1.34.0, v1.35.0] because it starts from v1.32.0, the lowest version.
+	// Without this check md-b would go from v1.34.0 to v1.33.0; with it md-b stays at v1.34.0 and picks up the next step
+	// that is higher than its version.
+	isDowngrade, err := isVersionLower(s.UpgradeTracker.MachineDeployments.UpgradePlan[0], currentVersion)
+	if err != nil {
+		return "", pkgerrors.Wrapf(err, "failed to compare the next version in the upgrade plan with the version of MachineDeployment %s", klog.KObj(currentMDState.Object))
+	}
+	if isDowngrade {
+		s.UpgradeTracker.MachineDeployments.MarkPendingUpgrade(currentMDState.Object.Name)
+		return currentVersion, nil
+	}
+
 	s.UpgradeTracker.MachineDeployments.MarkUpgrading(currentMDState.Object.Name)
 
 	nextVersion := s.UpgradeTracker.MachineDeployments.UpgradePlan[0]
@@ -1214,6 +1233,19 @@ func (g *generator) computeMachineDeploymentVersion(ctx context.Context, s *scop
 		"MachineDeployment", klog.KObj(currentMDState.Object),
 	)
 	return nextVersion, nil
+}
+
+// isVersionLower returns true if version is lower than otherVersion.
+func isVersionLower(version, otherVersion string) (bool, error) {
+	v, err := semver.ParseTolerant(version)
+	if err != nil {
+		return false, pkgerrors.Wrapf(err, "failed to parse version %q", version)
+	}
+	o, err := semver.ParseTolerant(otherVersion)
+	if err != nil {
+		return false, pkgerrors.Wrapf(err, "failed to parse version %q", otherVersion)
+	}
+	return v.LT(o), nil
 }
 
 // isMachineDeploymentDeferred returns true if the upgrade for the mdTopology is deferred.
@@ -1552,6 +1584,24 @@ func (g *generator) computeMachinePoolVersion(ctx context.Context, s *scope.Scop
 	// If this MachinePool is already at minWorkersVersion, it should wait for the control plane to pick up next version before upgrading.
 	// Note: at this point we know that MachinePool is not yet at topologyVersion, so also set that MachinePool is PendingUpgrade.
 	if s.UpgradeTracker.MachinePools.UpgradePlan[0] == currentVersion {
+		s.UpgradeTracker.MachinePools.MarkPendingUpgrade(currentMPState.Object.Name)
+		return currentVersion, nil
+	}
+
+	// Note: Intentionally never pick a version lower than the current one. The upgrade plan for workers starts from the
+	// lowest version among all the workers still existing, including the ones being deleted, which can be lower than
+	// the version of this MachinePool. Lowering it would be a downgrade.
+	// Example: the topology is at v1.35.0 and the control plane is already there (so the control plane upgrade plan is empty
+	// and the workers upgrade plan is not constrained to versions at or above the control plane version). mp-a was removed
+	// from the topology and it is still being deleted at v1.32.0, mp-b is a worker of the topology at v1.34.0. The workers plan
+	// returned by a GenerateUpgradePlan extension is [v1.33.0, v1.34.0, v1.35.0] because it starts from v1.32.0, the lowest version.
+	// Without this check mp-b would go from v1.34.0 to v1.33.0; with it mp-b stays at v1.34.0 and picks up the next step
+	// that is higher than its version.
+	isDowngrade, err := isVersionLower(s.UpgradeTracker.MachinePools.UpgradePlan[0], currentVersion)
+	if err != nil {
+		return "", pkgerrors.Wrapf(err, "failed to compare the next version in the upgrade plan with the version of MachinePool %s", klog.KObj(currentMPState.Object))
+	}
+	if isDowngrade {
 		s.UpgradeTracker.MachinePools.MarkPendingUpgrade(currentMPState.Object.Name)
 		return currentVersion, nil
 	}
