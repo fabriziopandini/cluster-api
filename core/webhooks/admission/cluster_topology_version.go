@@ -335,7 +335,7 @@ func validateClusterTopologyVersion(ctx context.Context, currentState *clusterTo
 	if err := validateControlPlaneUpgradeCompleted(ctx, currentState, versions); err != nil {
 		allErrs = append(allErrs, err)
 	}
-	allErrs = append(allErrs, validateWorkersUpgradeCompleted(ctx, currentState, versions)...)
+	allErrs = append(allErrs, validateWorkersUpgradeCompleted(ctx, currentState, versions, allWorkers)...)
 
 	if len(allErrs) > 0 {
 		return field.Forbidden(fldPath,
@@ -390,23 +390,46 @@ func validateControlPlaneUpgradeCompleted(ctx context.Context, currentState *clu
 	return nil
 }
 
-// validateWorkersUpgradeCompleted returns an error for the MachineDeployments and one for the MachinePools that don't
-// run their version yet or are upgrading. Their version is the version set on their topology, or the given version
-// of the Cluster topology.
-// Note: The check is performed both for pinned and unpinned workers.
-func validateWorkersUpgradeCompleted(ctx context.Context, currentState *clusterTopologyState, versions clusterTopologyVersions) []error {
+// allWorkers selects every MachineDeployment/MachinePool.
+func allWorkers(workerState) bool { return true }
+
+// followerWorkersOf returns a selector for the MachineDeployments/MachinePools that follow Cluster.spec.topology.version
+// in the old Cluster and are not changed by the request: their topology has no version, and it is not added, removed or
+// changed. Objects of a topology that doesn't exist anymore (being deleted) are not selected, because they don't follow
+// the topology version anymore.
+func followerWorkersOf(versions clusterTopologyVersions) func(workerState) bool {
+	return func(w workerState) bool {
+		wv := versions.worker(workerKey{kind: w.kind, name: w.topologyName})
+		return wv.name != "" && !wv.added && !wv.removed && wv.oldVersion == "" && !wv.changed()
+	}
+}
+
+// validateWorkersUpgradeCompleted returns an error for the MachineDeployments and one for the MachinePools that are selected
+// and don't run their version yet or are upgrading. Their version is the version set on their topology, or the given
+// version of the Cluster topology.
+// Note: VER-14 selects all the workers, pinned and unpinned.
+func validateWorkersUpgradeCompleted(ctx context.Context, currentState *clusterTopologyState, versions clusterTopologyVersions, selected func(workerState) bool) []error {
 	var allErrs []error
 
 kinds:
 	for _, kind := range []string{machineDeploymentKind, machinePoolKind} {
-		workers, err := currentState.getWorkers(ctx, kind)
-		if err == nil && kind == machinePoolKind && len(workers) > 0 {
-			// Note: The workload cluster must be reachable to check if the MachinePools are upgrading.
-			_, err = currentState.getWorkloadClient(ctx)
-		}
+		allWorkers, err := currentState.getWorkers(ctx, kind)
 		if err != nil {
 			allErrs = append(allErrs, fmt.Errorf("failed to check if %ss are upgrading: %w", kind, err))
 			continue
+		}
+		workers := []workerState{}
+		for _, w := range allWorkers {
+			if selected(w) {
+				workers = append(workers, w)
+			}
+		}
+		if kind == machinePoolKind && len(workers) > 0 {
+			// Note: The workload cluster must be reachable to check if the MachinePools are upgrading.
+			if _, err := currentState.getWorkloadClient(ctx); err != nil {
+				allErrs = append(allErrs, fmt.Errorf("failed to check if %ss are upgrading: %w", kind, err))
+				continue
+			}
 		}
 
 		upgradingNames := []string{}
@@ -603,6 +626,16 @@ func validateClusterTopologyWorkerPinnedVersion(ctx context.Context, currentStat
 	if err := validateControlPlaneUpgradeCompleted(ctx, currentState, versions); err != nil {
 		allErrs = append(allErrs, field.Forbidden(fldPath,
 			fmt.Sprintf("version cannot be changed: %v", err)))
+	}
+	// Note: Intentionally the workers following Cluster.spec.topology.version are checked too, instead of relying only on the
+	// AfterClusterUpgrade hook, which is not pending if the RuntimeSDK feature gate is disabled. This guarantees that
+	// pinned workers and the topology upgrade never roll at the same time.
+	// Example: the topology went from v1.33.0 to v1.34.0, the control plane runs v1.34.0 and the MachineDeployment md-a (no
+	// version) is still rolling from v1.33.0 to v1.34.0. Raising the version of md-b, pinned at v1.33.0, to v1.34.0 would
+	// roll md-a and md-b together, so it is rejected until md-a is done.
+	if errs := validateWorkersUpgradeCompleted(ctx, currentState, versions, followerWorkersOf(versions)); len(errs) > 0 {
+		allErrs = append(allErrs, field.Forbidden(fldPath,
+			fmt.Sprintf("version cannot be changed: %v", kerrors.NewAggregate(errs))))
 	}
 	if wState != nil {
 		upgrading, err := workerIsUpgrading(ctx, versions, *wState)

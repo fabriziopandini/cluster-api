@@ -827,8 +827,9 @@ func TestClusterWebhookTopologyVersion(t *testing.T) {
 			},
 		},
 		{
-			// Note: VER-15 checks only the MachineDeployment/MachinePool whose version changes.
-			name:         "VER-15: accept setting a MachineDeployment version while a MachinePool is upgrading",
+			// Note: The workers that follow the topology version are checked too, so that the upgrade of a pinned worker and the
+			// upgrade of the topology are mutually exclusive also without the AfterClusterUpgrade hook (RuntimeSDK feature gate).
+			name:         "VER-15: reject setting a MachineDeployment version while a MachinePool that follows the topology is upgrading",
 			featureGates: withWorkerVersionPinning,
 			oldCluster:   newTopologyCluster("v1.30.0", withMachineDeployments(machineDeploymentTopology("md-0", "")), withMachinePools(machinePoolTopology("mp-0", ""))),
 			cluster:      newTopologyCluster("v1.30.0", withMachineDeployments(machineDeploymentTopology("md-0", "v1.30.0")), withMachinePools(machinePoolTopology("mp-0", ""))),
@@ -839,6 +840,67 @@ func TestClusterWebhookTopologyVersion(t *testing.T) {
 				newMachinePool("mp-0", "v1.30.0", "node-0"),
 			},
 			workloadObjects: []client.Object{newNode("node-0", "v1.29.0")},
+			wantErrs: []string{
+				`spec.topology.workers.machineDeployments[md-0].version: Forbidden: version cannot be changed: there are still MachinePools completing a previous upgrade: [cluster1-mp-0]`,
+			},
+		},
+		{
+			// Note: The AfterClusterUpgrade hook is not pending here, as with the RuntimeSDK feature gate disabled.
+			name:         "VER-15: reject setting a MachineDeployment version while a MachineDeployment that follows the topology is upgrading",
+			featureGates: withWorkerVersionPinning,
+			oldCluster:   newTopologyCluster("v1.30.0", withMachineDeployments(machineDeploymentTopology("md-0", ""), machineDeploymentTopology("md-1", "v1.29.0"))),
+			cluster:      newTopologyCluster("v1.30.0", withMachineDeployments(machineDeploymentTopology("md-0", ""), machineDeploymentTopology("md-1", "v1.30.0"))),
+			objects: []client.Object{
+				newClusterClass("class1"),
+				newControlPlane("v1.30.0", "v1.30.0"),
+				newMachineDeployment("md-0", "v1.29.0"),
+				newMachineDeployment("md-1", "v1.29.0"),
+			},
+			wantErrs: []string{
+				`spec.topology.workers.machineDeployments[md-1].version: Forbidden: version cannot be changed: there are still MachineDeployments completing a previous upgrade: [cluster1-md-0]`,
+			},
+		},
+		{
+			// Note: Only the workers that follow the topology version matter: a worker with its own version is upgraded on its own.
+			name:         "VER-15: accept setting a MachineDeployment version while a MachinePool with its own version is upgrading",
+			featureGates: withWorkerVersionPinning,
+			oldCluster:   newTopologyCluster("v1.30.0", withMachineDeployments(machineDeploymentTopology("md-0", "")), withMachinePools(machinePoolTopology("mp-0", "v1.30.0"))),
+			cluster:      newTopologyCluster("v1.30.0", withMachineDeployments(machineDeploymentTopology("md-0", "v1.30.0")), withMachinePools(machinePoolTopology("mp-0", "v1.30.0"))),
+			objects: []client.Object{
+				newClusterClass("class1"),
+				newControlPlane("v1.30.0", "v1.30.0"),
+				newMachineDeployment("md-0", "v1.30.0"),
+				newMachinePool("mp-0", "v1.30.0", "node-0"),
+			},
+			workloadObjects: []client.Object{newNode("node-0", "v1.29.0")},
+		},
+		{
+			name:         "VER-15: reject setting a MachinePool version while a MachineDeployment that follows the topology is upgrading",
+			featureGates: withWorkerVersionPinning,
+			oldCluster:   newTopologyCluster("v1.30.0", withMachineDeployments(machineDeploymentTopology("md-0", "")), withMachinePools(machinePoolTopology("mp-0", ""))),
+			cluster:      newTopologyCluster("v1.30.0", withMachineDeployments(machineDeploymentTopology("md-0", "")), withMachinePools(machinePoolTopology("mp-0", "v1.30.0"))),
+			objects: []client.Object{
+				newClusterClass("class1"),
+				newControlPlane("v1.30.0", "v1.30.0"),
+				newMachineDeployment("md-0", "v1.29.0"),
+				newMachinePool("mp-0", "v1.30.0"),
+			},
+			wantErrs: []string{
+				`spec.topology.workers.machinePools[mp-0].version: Forbidden: version cannot be changed: there are still MachineDeployments completing a previous upgrade: [cluster1-md-0]`,
+			},
+		},
+		{
+			// Note: The MachineDeployment of a topology removed by the request is being deleted, it doesn't follow the topology version.
+			name:         "VER-15: accept setting a MachineDeployment version while a MachineDeployment that follows the topology is removed",
+			featureGates: withWorkerVersionPinning,
+			oldCluster:   newTopologyCluster("v1.30.0", withMachineDeployments(machineDeploymentTopology("md-0", ""), machineDeploymentTopology("md-1", ""))),
+			cluster:      newTopologyCluster("v1.30.0", withMachineDeployments(machineDeploymentTopology("md-0", "v1.30.0"))),
+			objects: []client.Object{
+				newClusterClass("class1"),
+				newControlPlane("v1.30.0", "v1.30.0"),
+				newMachineDeployment("md-0", "v1.30.0"),
+				newMachineDeployment("md-1", "v1.29.0"),
+			},
 		},
 		{
 			name:             "VER-15: reject setting a MachineDeployment version if the MachineDeployments can't be read",
