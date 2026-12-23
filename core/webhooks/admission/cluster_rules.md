@@ -48,6 +48,7 @@ The content of `spec.topology` once it is set, for the fields that don't belong 
 | TOPO-4 | C/U  | MachineDeployment `rollout.strategy.rollingUpdate`: `maxUnavailable`/`maxSurge` non-negative int or percentage, not both 0 | Invalid on the field |
 | TOPO-5 | C/U  | control plane and MachineDeployment taints must be valid; MachineDeployments cannot have the control plane taint (MachineTaintPropagation feature gate enabled) | Invalid/Forbidden on `.taints` |
 | TOPO-6 | C/U  | MachinePool taints are not supported                        | Forbidden `spec.topology.workers.machinePools[name].taints`  |
+| TOPO-7 | C/U  | MachineDeployment `machineNaming.template` must contain `{{ .random }}`, be a valid template and generate a valid DNS name | Invalid `spec.topology.workers.machineDeployments[name].machineNaming.template` |
 
 ## CLASS: ClusterClass reference
 
@@ -178,6 +179,8 @@ ValidateCreate / ValidateUpdate                                  cluster.go
       ├─ validateMachinePoolsFeatureGate                         TOPO-2           machinepool.go
       ├─ validateClusterTopologyMetadata                         TOPO-3
       ├─ validateClusterTopologyWorkersRollout                   TOPO-4
+      ├─ validateClusterTopologyWorkersMachineNaming             TOPO-7
+      │  └─ validateMDMachineNaming                              machinedeployment.go
       └─ validateClusterTopologyTaints                           TOPO-5, TOPO-6
 ```
 

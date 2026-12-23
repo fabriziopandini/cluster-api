@@ -158,8 +158,52 @@ func TestClusterWebhookTopology(t *testing.T) {
 			objects:  []client.Object{newClusterClass("class1")},
 			wantErrs: []string{`spec.topology.workers.machinePools[mp-0].taints: Forbidden: taints feature for MachinePools is not yet implemented`},
 		},
+		{
+			name: "TOPO-7: reject a MachineDeployment machineNaming template without the random variable",
+			cluster: newTopologyCluster("v1.30.0",
+				withMachineDeployments(machineDeploymentTopology("md-0", "")),
+				withMachineNamingTemplate("{{ .cluster.name }}"),
+			),
+			objects:  []client.Object{newClusterClass("class1")},
+			wantErrs: []string{`spec.topology.workers.machineDeployments[md-0].machineNaming.template: Invalid value: "{{ .cluster.name }}": invalid template, {{ .random }} is missing`},
+		},
+		{
+			name: "TOPO-7: reject a MachineDeployment machineNaming template that generates an invalid DNS name",
+			cluster: newTopologyCluster("v1.30.0",
+				withMachineDeployments(machineDeploymentTopology("md-0", "")),
+				withMachineNamingTemplate("Invalid-{{ .random }}"),
+			),
+			objects:  []client.Object{newClusterClass("class1")},
+			wantErrs: []string{`spec.topology.workers.machineDeployments[md-0].machineNaming.template: Invalid value: "Invalid-{{ .random }}": invalid template, generated names would not be valid Kubernetes object names: a lowercase RFC 1123 subdomain must consist of lower case alphanumeric characters, '-' or '.', and must start and end with an alphanumeric character (e.g. 'example.com', regex used for validation is '[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*')`},
+		},
+		{
+			name: "TOPO-7: reject a malformed MachineDeployment machineNaming template",
+			cluster: newTopologyCluster("v1.30.0",
+				withMachineDeployments(machineDeploymentTopology("md-0", "")),
+				withMachineNamingTemplate("{{ .cluster.name"),
+			),
+			objects: []client.Object{newClusterClass("class1")},
+			wantErrs: []string{
+				`spec.topology.workers.machineDeployments[md-0].machineNaming.template: Invalid value: "{{ .cluster.name": invalid template, {{ .random }} is missing`,
+				`spec.topology.workers.machineDeployments[md-0].machineNaming.template: Invalid value: "{{ .cluster.name": invalid template: parsing template "{{ .cluster.name": template: template name generator:1: unclosed action`,
+			},
+		},
+		{
+			name: "TOPO-7: accept a MachineDeployment machineNaming template with the random variable",
+			cluster: newTopologyCluster("v1.30.0",
+				withMachineDeployments(machineDeploymentTopology("md-0", "")),
+				withMachineNamingTemplate("{{ .cluster.name }}-{{ .random }}"),
+			),
+			objects: []client.Object{newClusterClass("class1")},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, runClusterWebhookTest(tt))
+	}
+}
+
+func withMachineNamingTemplate(template string) func(*clusterv1.Cluster) {
+	return func(c *clusterv1.Cluster) {
+		c.Spec.Topology.Workers.MachineDeployments[0].MachineNaming = clusterv1.MachineNamingSpec{Template: template}
 	}
 }

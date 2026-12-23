@@ -29,7 +29,7 @@ import (
 )
 
 // validateClusterTopology validates the managed topology of a Cluster, on create (oldCluster is nil) and on update.
-// (TOPO-1 to TOPO-6 in this file, CLASS-1 to CLASS-7, VER-1 to VER-17, MHC-1 to MHC-6, AUTOSCALER-1 to AUTOSCALER-2 in other files).
+// (TOPO-1 to TOPO-7 in this file, CLASS-1 to CLASS-7, VER-1 to VER-17, MHC-1 to MHC-6, AUTOSCALER-1 to AUTOSCALER-2 in other files).
 func (webhook *Cluster) validateClusterTopology(ctx context.Context, oldCluster, newCluster *clusterv1.Cluster) (admission.Warnings, field.ErrorList) {
 	fldPath := field.NewPath("spec", "topology")
 
@@ -59,6 +59,7 @@ func (webhook *Cluster) validateClusterTopology(ctx context.Context, oldCluster,
 	allErrs = append(allErrs, validateMachinePoolsFeatureGate(newCluster.Spec.Topology.Workers.MachinePools, fldPath.Child("workers", "machinePools"))...)
 	allErrs = append(allErrs, validateClusterTopologyMetadata(newCluster.Spec.Topology, fldPath)...)
 	allErrs = append(allErrs, validateClusterTopologyWorkersRollout(newCluster.Spec.Topology, fldPath)...)
+	allErrs = append(allErrs, validateClusterTopologyWorkersMachineNaming(newCluster.Spec.Topology, fldPath)...)
 	allErrs = append(allErrs, validateClusterTopologyTaints(newCluster.Spec.Topology, fldPath)...)
 
 	return allWarnings, allErrs
@@ -88,6 +89,18 @@ func validateClusterTopologyWorkersRollout(topology clusterv1.Topology, fldPath 
 	for _, md := range topology.Workers.MachineDeployments {
 		fldPath := fldPath.Child("workers", "machineDeployments").Key(md.Name).Child("rollout")
 		allErrs = append(allErrs, validateRolloutStrategy(fldPath.Child("strategy"), md.Rollout.Strategy.RollingUpdate.MaxUnavailable, md.Rollout.Strategy.RollingUpdate.MaxSurge)...)
+	}
+
+	return allErrs
+}
+
+// validateClusterTopologyWorkersMachineNaming validates the machine naming of the MachineDeployments (TOPO-7).
+func validateClusterTopologyWorkersMachineNaming(topology clusterv1.Topology, fldPath *field.Path) field.ErrorList {
+	var allErrs field.ErrorList //nolint:prealloc // Not all paths append
+
+	for _, md := range topology.Workers.MachineDeployments {
+		fldPath := fldPath.Child("workers", "machineDeployments").Key(md.Name).Child("machineNaming")
+		allErrs = append(allErrs, validateMDMachineNaming(md.MachineNaming, fldPath)...)
 	}
 
 	return allErrs
