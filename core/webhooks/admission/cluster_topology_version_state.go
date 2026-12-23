@@ -197,6 +197,9 @@ func (s *clusterTopologyState) getWorker(ctx context.Context, kind, topologyName
 }
 
 func (s *clusterTopologyState) getWorkloadClient(ctx context.Context) (client.Reader, error) {
+	if s.clusterCacheReader == nil {
+		return nil, errors.New("unable to get client for workload cluster: the webhook has no ClusterCacheReader")
+	}
 	// Note: cluster cache already stores a re-usable copy of the workloadClient, it is ok to get it more than once.
 	workloadClient, err := s.clusterCacheReader.GetReader(ctx, client.ObjectKeyFromObject(s.cluster))
 	if err != nil {
