@@ -1,0 +1,20 @@
+# md-1 is pinned to the version the Cluster is created with, so it does not follow spec.topology.version.
+- op: add
+  path: /spec/topology/workers/machineDeployments/-
+  value:
+    class: default-worker
+    name: md-1
+    version: ${KUBERNETES_VERSION}
+    replicas: ${WORKER_MACHINE_COUNT}
+    minReadySeconds: 5
+    deletion:
+      nodeDeletionTimeoutSeconds: 0
+      nodeVolumeDetachTimeoutSeconds: 300
+# Note: kustomize drops the quotes around "${KUBEADM_CONTROL_PLANE_MAX_SURGE:-1}" in the base template, which would turn
+# this string variable into an integer. A literal string keeps its quotes.
+- op: test
+  path: /spec/topology/variables/0/name
+  value: kubeadmControlPlaneMaxSurge
+- op: replace
+  path: /spec/topology/variables/0/value
+  value: "1"

@@ -18,6 +18,7 @@ package e2e
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -135,6 +136,8 @@ type ClusterUpgradeWithRuntimeSDKSpecInput struct {
 // NOTE: This test works with Clusters with and without ClusterClass.
 // When using ClusterClass, the ClusterClass must have the variables "etcdImageTag" and "coreDNSImageTag" of type string.
 // Those variables should have corresponding patches which set the etcd and CoreDNS tags in KCP.
+// MachineDeployments with a version in the Cluster topology are pinned: they are expected to hold it while the Cluster is
+// upgraded, and their version is raised afterwards. Pinned MachinePools are not supported.
 func ClusterUpgradeWithRuntimeSDKSpec(ctx context.Context, inputGetter func() ClusterUpgradeWithRuntimeSDKSpecInput) {
 	const (
 		specName = "k8s-upgrade-with-runtimesdk"
@@ -332,7 +335,7 @@ func ClusterUpgradeWithRuntimeSDKSpec(ctx context.Context, inputGetter func() Cl
 
 		// wait for all Machines to exist before starting the upgrade.
 		waitControlPlaneVersion(ctx, input.BootstrapClusterProxy.GetClient(), clusterResources.Cluster, controlPlaneVersion, input.E2EConfig.GetIntervals(specName, "wait-control-plane-upgrade"))
-		waitWorkersVersions(ctx, input.BootstrapClusterProxy.GetClient(), clusterResources.Cluster, workersVersion, input.E2EConfig.GetIntervals(specName, "wait-machine-upgrade"))
+		waitWorkersExpectedVersions(ctx, input.BootstrapClusterProxy.GetClient(), clusterResources.Cluster, workersVersion, input.E2EConfig.GetIntervals(specName, "wait-machine-upgrade"))
 
 		// Add a BeforeClusterUpgrade hook annotation to block via the annotation.
 		beforeClusterUpgradeAnnotation := clusterv1.BeforeClusterUpgradeHookAnnotationPrefix + "/upgrade-test"
@@ -341,13 +344,15 @@ func ClusterUpgradeWithRuntimeSDKSpec(ctx context.Context, inputGetter func() Cl
 		clusterResources.Cluster.Annotations[beforeClusterUpgradeAnnotation] = ""
 		Expect(patchHelper.Patch(ctx, clusterResources.Cluster)).To(Succeed())
 
+		followerMDs, pinnedMDs := splitPinnedMachineDeployments(clusterResources.Cluster, clusterResources.MachineDeployments)
+
 		// Upgrade the Cluster topology to run through an entire cluster lifecycle to test the lifecycle hooks.
 		By("Upgrading the Cluster topology")
 		framework.UpgradeClusterTopologyAndWaitForUpgrade(ctx, framework.UpgradeClusterTopologyAndWaitForUpgradeInput{
 			ClusterProxy:                         input.BootstrapClusterProxy,
 			Cluster:                              clusterResources.Cluster,
 			ControlPlane:                         clusterResources.ControlPlane,
-			MachineDeployments:                   clusterResources.MachineDeployments,
+			MachineDeployments:                   followerMDs,
 			MachinePools:                         clusterResources.MachinePools,
 			KubernetesUpgradeVersion:             toVersion,
 			WaitForControlPlaneToBeUpgraded:      input.E2EConfig.GetIntervals(specName, "wait-control-plane-upgrade"),
@@ -393,7 +398,7 @@ func ClusterUpgradeWithRuntimeSDKSpec(ctx context.Context, inputGetter func() Cl
 					waitControlPlaneVersion(ctx, input.BootstrapClusterProxy.GetClient(), clusterResources.Cluster, controlPlaneVersion, input.E2EConfig.GetIntervals(specName, "wait-control-plane-upgrade"))
 
 					// Check workers are not yet upgraded.
-					checkWorkersVersions(ctx, input.BootstrapClusterProxy.GetClient(), clusterResources.Cluster, workersVersion)
+					checkWorkersExpectedVersions(ctx, input.BootstrapClusterProxy.GetClient(), clusterResources.Cluster, workersVersion)
 
 					// make sure afterControlPlaneUpgrade still blocks, then unblock the upgrade.
 					nextControlPlaneVersion := ""
@@ -429,7 +434,7 @@ func ClusterUpgradeWithRuntimeSDKSpec(ctx context.Context, inputGetter func() Cl
 
 					// Wait for workers to update to version
 					workersVersion = version
-					waitWorkersVersions(ctx, input.BootstrapClusterProxy.GetClient(), clusterResources.Cluster, workersVersion, input.E2EConfig.GetIntervals(specName, "wait-machine-upgrade"))
+					waitWorkersExpectedVersions(ctx, input.BootstrapClusterProxy.GetClient(), clusterResources.Cluster, workersVersion, input.E2EConfig.GetIntervals(specName, "wait-machine-upgrade"))
 
 					// make sure afterWorkersUpgradeTestHandler still blocks, then unblock the upgrade.
 					afterWorkersUpgradeTestHandler(ctx,
@@ -456,6 +461,37 @@ func ClusterUpgradeWithRuntimeSDKSpec(ctx context.Context, inputGetter func() Cl
 			input.SkipHooksConsistentlyBlockCheck,
 		)
 
+		if len(pinnedMDs) > 0 {
+			By("Checking pinned MachineDeployments did not take part in the Cluster upgrade")
+			checkMachineDeploymentsNotRolledOut(ctx, input.BootstrapClusterProxy.GetClient(), clusterResources.Cluster, pinnedMDs, preUpgradeMachineNames)
+			framework.VerifyClusterCondition(ctx, framework.VerifyClusterConditionInput{
+				Getter:        input.BootstrapClusterProxy.GetClient(),
+				Name:          clusterResources.Cluster.Name,
+				Namespace:     clusterResources.Cluster.Namespace,
+				ConditionType: clusterv1.ClusterTopologyReconciledCondition,
+			})
+
+			By("Upgrading the pinned MachineDeployments")
+			followerMachineNames := machineDeploymentMachineNames(ctx, input.BootstrapClusterProxy.GetClient(), clusterResources.Cluster, followerMDs)
+			expectNoWorkersUpgradeHookCalls(ctx, input.BootstrapClusterProxy.GetClient(), clusterResources.Cluster, input.ExtensionConfigName, func() {
+				clusterResources.Cluster = upgradePinnedMachineDeployments(ctx, input.BootstrapClusterProxy.GetClient(), clusterResources.Cluster, toVersion)
+
+				for _, md := range pinnedMDs {
+					framework.WaitForMachineDeploymentMachinesToBeUpgraded(ctx, framework.WaitForMachineDeploymentMachinesToBeUpgradedInput{
+						Lister:                   input.BootstrapClusterProxy.GetClient(),
+						Cluster:                  clusterResources.Cluster,
+						MachineCount:             int(*md.Spec.Replicas),
+						KubernetesUpgradeVersion: toVersion,
+						MachineDeployment:        *md,
+					}, input.E2EConfig.GetIntervals(specName, "wait-machine-deployment-upgrade")...)
+				}
+				waitWorkersExpectedVersions(ctx, input.BootstrapClusterProxy.GetClient(), clusterResources.Cluster, toVersion, input.E2EConfig.GetIntervals(specName, "wait-machine-upgrade"))
+			})
+
+			By("Checking follower MachineDeployments did not take part in the pinned MachineDeployments upgrade")
+			checkMachineDeploymentsNotRolledOut(ctx, input.BootstrapClusterProxy.GetClient(), clusterResources.Cluster, followerMDs, followerMachineNames)
+		}
+
 		By("Waiting until nodes are ready")
 		workloadProxy := input.BootstrapClusterProxy.GetWorkloadCluster(ctx, namespace.Name, clusterResources.Cluster.Name)
 		workloadClient := workloadProxy.GetClient()
@@ -475,8 +511,10 @@ func ClusterUpgradeWithRuntimeSDKSpec(ctx context.Context, inputGetter func() Cl
 		observedMachineNames := stopTrackingMachines()
 		newMachineNames := observedMachineNames.Difference(preUpgradeMachineNames)
 		// Each entry in the control-plane/workers upgrade plan corresponds to one rollout of all
-		// control-plane/worker Machines respectively.
-		expectedNewMachines := int64(len(controlPlaneUpgradePlan))*controlPlaneMachineCount + int64(len(workersUpgradePlan))*workerMachineCount
+		// control-plane/follower worker Machines respectively, while pinned worker Machines are rolled out once.
+		expectedNewMachines := int64(len(controlPlaneUpgradePlan))*controlPlaneMachineCount +
+			int64(len(workersUpgradePlan))*totalReplicas(followerMDs) +
+			totalReplicas(pinnedMDs)
 		Expect(newMachineNames).To(HaveLen(int(expectedNewMachines)),
 			"Expected %d new Machines to be created by the upgrade, got %d: pre-upgrade Machines: %v, post-upgrade Machines: %v",
 			expectedNewMachines, len(newMachineNames), sets.List(preUpgradeMachineNames), sets.List(newMachineNames))
@@ -588,7 +626,10 @@ func machineSetPreflightChecksTest(ctx context.Context, c client.Client, cluster
 		ClusterName: cluster.Name,
 		Namespace:   cluster.Namespace,
 	})
-	md := machineDeployments[0]
+	// Note: Pinned MachineDeployments are not subject to the preflight checks triggered by a Cluster upgrade.
+	followerMDs, _ := splitPinnedMachineDeployments(cluster, machineDeployments)
+	Expect(followerMDs).ToNot(BeEmpty(), "Cluster %s must have at least one MachineDeployment without a pinned version", klog.KObj(cluster))
+	md := followerMDs[0]
 
 	log.Logf("Scaling up MD %s", md.Name)
 
@@ -829,8 +870,9 @@ func checkVersions(ctx context.Context, c client.Client, cluster *clusterv1.Clus
 
 	mds := framework.GetMachineDeploymentsByCluster(ctx,
 		framework.GetMachineDeploymentsByClusterInput{ClusterName: cluster.Name, Namespace: cluster.Namespace, Lister: c})
+	pinnedVersions := pinnedVersionsByMachineDeployment(cluster, mds)
 	for _, md := range mds {
-		if md.Spec.Template.Spec.Version != mdVersion {
+		if md.Spec.Template.Spec.Version != ptr.Deref(pinnedVersions[md.Name], mdVersion) {
 			return false
 		}
 	}
@@ -1303,22 +1345,25 @@ func waitControlPlaneVersion(ctx context.Context, c client.Client, cluster *clus
 	}, intervals...).Should(BeTrue(), fmt.Sprintf("Failed to wait for ControlPlane to reach version %s and Nodes to become healthy", version))
 }
 
-func waitWorkersVersions(ctx context.Context, c client.Client, cluster *clusterv1.Cluster, workersVersion string, intervals []any) {
-	Byf("Waiting for workers to have version %s", workersVersion)
-	workersVersions(ctx, c, cluster, workersVersion, intervals...)
+// waitWorkersExpectedVersions waits for the workers to have their expected version and healthy Nodes. The expected
+// version is the pinned one for pinned MachineDeployments, and followersVersion for all the other workers.
+func waitWorkersExpectedVersions(ctx context.Context, c client.Client, cluster *clusterv1.Cluster, followersVersion string, intervals []any) {
+	Byf("Waiting for workers to have their expected version, %s if not pinned", followersVersion)
+	workersExpectedVersions(ctx, c, cluster, followersVersion, intervals...)
 }
 
-func checkWorkersVersions(ctx context.Context, c client.Client, cluster *clusterv1.Cluster, workersVersion string) {
-	Byf("Checking workers have version %s", workersVersion)
-	workersVersions(ctx, c, cluster, workersVersion, "10s", "2s")
+func checkWorkersExpectedVersions(ctx context.Context, c client.Client, cluster *clusterv1.Cluster, followersVersion string) {
+	Byf("Checking workers have their expected version, %s if not pinned", followersVersion)
+	workersExpectedVersions(ctx, c, cluster, followersVersion, "10s", "2s")
 }
 
-func workersVersions(ctx context.Context, c client.Client, cluster *clusterv1.Cluster, workersVersion string, intervals ...any) {
+func workersExpectedVersions(ctx context.Context, c client.Client, cluster *clusterv1.Cluster, followersVersion string, intervals ...any) {
 	Eventually(func(_ Gomega) bool {
 		mds := framework.GetMachineDeploymentsByCluster(ctx,
 			framework.GetMachineDeploymentsByClusterInput{ClusterName: cluster.Name, Namespace: cluster.Namespace, Lister: c})
+		pinnedVersions := pinnedVersionsByMachineDeployment(cluster, mds)
 		for _, md := range mds {
-			if md.Spec.Template.Spec.Version != workersVersion {
+			if md.Spec.Template.Spec.Version != ptr.Deref(pinnedVersions[md.Name], followersVersion) {
 				return false
 			}
 		}
@@ -1326,7 +1371,7 @@ func workersVersions(ctx context.Context, c client.Client, cluster *clusterv1.Cl
 		mps := framework.GetMachinePoolsByCluster(ctx,
 			framework.GetMachinePoolsByClusterInput{ClusterName: cluster.Name, Namespace: cluster.Namespace, Lister: c})
 		for _, mp := range mps {
-			if mp.Spec.Template.Spec.Version != workersVersion {
+			if mp.Spec.Template.Spec.Version != followersVersion {
 				return false
 			}
 		}
@@ -1344,7 +1389,7 @@ func workersVersions(ctx context.Context, c client.Client, cluster *clusterv1.Cl
 				continue
 			}
 
-			if machine.Spec.Version != workersVersion {
+			if machine.Spec.Version != ptr.Deref(pinnedVersions[machine.Labels[clusterv1.MachineDeploymentNameLabel]], followersVersion) {
 				return false
 			}
 
@@ -1353,7 +1398,131 @@ func workersVersions(ctx context.Context, c client.Client, cluster *clusterv1.Cl
 			}
 		}
 		return true
-	}, intervals...).Should(BeTrue(), fmt.Sprintf("Failed to wait for workers to reach version %s and Nodes to become healthy", workersVersion))
+	}, intervals...).Should(BeTrue(), fmt.Sprintf("Failed to wait for workers to reach their expected version (%s if not pinned) and Nodes to become healthy", followersVersion))
+}
+
+// pinnedVersionsByMachineDeployment returns the versions pinned in the Cluster topology, by MachineDeployment name.
+func pinnedVersionsByMachineDeployment(cluster *clusterv1.Cluster, mds []*clusterv1.MachineDeployment) map[string]*string {
+	versionsByTopologyName := map[string]string{}
+	for _, mdTopology := range cluster.Spec.Topology.Workers.MachineDeployments {
+		if mdTopology.Version != "" {
+			versionsByTopologyName[mdTopology.Name] = mdTopology.Version
+		}
+	}
+
+	pinnedVersions := map[string]*string{}
+	for _, md := range mds {
+		if version, ok := versionsByTopologyName[md.Labels[clusterv1.ClusterTopologyMachineDeploymentNameLabel]]; ok {
+			pinnedVersions[md.Name] = &version
+		}
+	}
+	return pinnedVersions
+}
+
+// splitPinnedMachineDeployments splits mds in the ones following the Cluster version and the pinned ones.
+func splitPinnedMachineDeployments(cluster *clusterv1.Cluster, mds []*clusterv1.MachineDeployment) (followers, pinned []*clusterv1.MachineDeployment) {
+	pinnedVersions := pinnedVersionsByMachineDeployment(cluster, mds)
+	for _, md := range mds {
+		if _, ok := pinnedVersions[md.Name]; ok {
+			pinned = append(pinned, md)
+			continue
+		}
+		followers = append(followers, md)
+	}
+	return followers, pinned
+}
+
+func totalReplicas(mds []*clusterv1.MachineDeployment) int64 {
+	replicas := int64(0)
+	for _, md := range mds {
+		replicas += int64(ptr.Deref(md.Spec.Replicas, 0))
+	}
+	return replicas
+}
+
+func machineDeploymentMachineNames(ctx context.Context, c client.Client, cluster *clusterv1.Cluster, mds []*clusterv1.MachineDeployment) sets.Set[string] {
+	names := sets.New[string]()
+	for _, md := range mds {
+		for _, machine := range framework.GetMachinesByMachineDeployments(ctx, framework.GetMachinesByMachineDeploymentsInput{
+			Lister:            c,
+			ClusterName:       cluster.Name,
+			Namespace:         cluster.Namespace,
+			MachineDeployment: *md,
+		}) {
+			names.Insert(machine.Name)
+		}
+	}
+	return names
+}
+
+// checkMachineDeploymentsNotRolledOut checks that mds still have a single MachineSet and only Machines which are in previousMachineNames.
+func checkMachineDeploymentsNotRolledOut(ctx context.Context, c client.Client, cluster *clusterv1.Cluster, mds []*clusterv1.MachineDeployment, previousMachineNames sets.Set[string]) {
+	for _, md := range mds {
+		machineSets := framework.GetMachineSetsByDeployment(ctx, framework.GetMachineSetsByDeploymentInput{
+			Lister:    c,
+			MDName:    md.Name,
+			Namespace: md.Namespace,
+		})
+		Expect(machineSets).To(HaveLen(1), "MachineDeployment %s should not have been rolled out", klog.KObj(md))
+
+		currentMachineNames := machineDeploymentMachineNames(ctx, c, cluster, []*clusterv1.MachineDeployment{md})
+		Expect(sets.List(currentMachineNames.Difference(previousMachineNames))).To(BeEmpty(), "MachineDeployment %s should not have new Machines", klog.KObj(md))
+	}
+}
+
+// upgradePinnedMachineDeployments raises the version of all the pinned MachineDeployments in the Cluster topology to version,
+// and returns the updated Cluster.
+func upgradePinnedMachineDeployments(ctx context.Context, c client.Client, cluster *clusterv1.Cluster, version string) *clusterv1.Cluster {
+	cluster = framework.GetClusterByName(ctx, framework.GetClusterByNameInput{Name: cluster.Name, Namespace: cluster.Namespace, Getter: c})
+
+	patchHelper, err := patch.NewHelper(cluster, c)
+	Expect(err).ToNot(HaveOccurred())
+	for i := range cluster.Spec.Topology.Workers.MachineDeployments {
+		if cluster.Spec.Topology.Workers.MachineDeployments[i].Version != "" {
+			cluster.Spec.Topology.Workers.MachineDeployments[i].Version = version
+		}
+	}
+	Eventually(func() error {
+		return patchHelper.Patch(ctx, cluster)
+	}).Should(Succeed(), "Failed to upgrade the pinned MachineDeployments of Cluster %s", klog.KObj(cluster))
+	return cluster
+}
+
+// expectNoWorkersUpgradeHookCalls checks that the BeforeWorkersUpgrade and AfterWorkersUpgrade hooks are not called while running f.
+// Note: The calls recorded so far are removed from the ConfigMap while running f, because a new call could use the same key.
+// They are restored afterwards, so they can be checked again at the end of the test.
+func expectNoWorkersUpgradeHookCalls(ctx context.Context, c client.Client, cluster *clusterv1.Cluster, extensionConfigName string, f func()) {
+	isWorkersUpgradeCall := func(key string) bool {
+		return (strings.HasPrefix(key, "BeforeWorkersUpgrade-") || strings.HasPrefix(key, "AfterWorkersUpgrade-")) &&
+			strings.HasSuffix(key, "-actualResponseStatus")
+	}
+	configMap := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{
+		Namespace: cluster.Namespace,
+		Name:      hookResponsesConfigMapName(cluster.Name, extensionConfigName),
+	}}
+
+	recordedCalls := map[string]any{}
+	removedCalls := map[string]any{}
+	for key, value := range getLifecycleHookResponsesFromConfigMap(ctx, c, cluster, extensionConfigName) {
+		if isWorkersUpgradeCall(key) {
+			recordedCalls[key] = value
+			removedCalls[key] = nil
+		}
+	}
+	patchConfigMapData := func(data map[string]any) {
+		patchData, err := json.Marshal(map[string]any{"data": data})
+		Expect(err).ToNot(HaveOccurred())
+		Eventually(func() error {
+			return c.Patch(ctx, configMap, client.RawPatch(types.MergePatchType, patchData))
+		}).Should(Succeed(), "Failed to patch ConfigMap %s", klog.KObj(configMap))
+	}
+
+	patchConfigMapData(removedCalls)
+	f()
+	for key := range getLifecycleHookResponsesFromConfigMap(ctx, c, cluster, extensionConfigName) {
+		Expect(isWorkersUpgradeCall(key)).To(BeFalse(), "Unexpected hook call recorded with key %s", key)
+	}
+	patchConfigMapData(recordedCalls)
 }
 
 func dumpAndDeleteCluster(ctx context.Context, proxy framework.ClusterProxy, clusterctlConfigPath, namespace, clusterName, artifactFolder string) {

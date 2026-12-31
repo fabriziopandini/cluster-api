@@ -51,7 +51,7 @@ var _ = Describe("When upgrading a workload cluster using ClusterClass with Runt
 				}
 				framework.ValidateResourceVersionStable(ctx, resourceVersionInput)
 			},
-			Flavor: new("in-memory-topology"),
+			Flavor: new("in-memory-topology-pinned-workers"),
 			// The runtime extension gets deployed to the test-extension-system namespace and is exposed
 			// by the test-extension-webhook-service.
 			// The below values are used when creating the cluster-wide ExtensionConfig to refer

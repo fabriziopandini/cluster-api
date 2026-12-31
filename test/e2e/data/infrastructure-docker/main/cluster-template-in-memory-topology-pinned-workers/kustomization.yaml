@@ -1,0 +1,9 @@
+resources:
+  - ../cluster-template-in-memory-topology.yaml
+
+patches:
+- path: machinedeployment-pinned.yaml
+  target:
+    group: cluster.x-k8s.io
+    version: v1beta2
+    kind: Cluster
